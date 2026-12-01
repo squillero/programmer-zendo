@@ -32,5 +32,8 @@ venv.bak/
 .idea/
 .vscode/
 
+# Caches
+.*_cache
+
 # Claude Code
 CLAUDE.md
