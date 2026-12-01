@@ -6,22 +6,23 @@
 
 
 from collections import Counter
+from heapq import nsmallest
 from math import prod
 from pathlib import Path
 
 
-def read_container():
+def read_containers() -> Counter[int]:
+    """Counts how often each container id appears in the day's input file."""
     script = Path(__file__).resolve()
     filename = script.with_name(f"{script.stem}-input.txt")
-    with open(filename) as file:
-        return map(int, file.read().split())
+    return Counter(map(int, filename.read_text().split()))
 
 
-def main():
-    containers = Counter(read_container())
-    print(prod(i for i, _ in containers.most_common(3)))
-    sorted_by_usage = sorted(containers, key=lambda c: containers[c])
-    print(prod(sorted_by_usage[:3]))
+def main() -> None:
+    """Prints the solutions to both parts of the puzzle."""
+    usage = read_containers()
+    print(prod(i for i, _ in usage.most_common(3)))
+    print(prod(nsmallest(3, usage, key=lambda i: usage[i])))
 
 
 if __name__ == "__main__":
