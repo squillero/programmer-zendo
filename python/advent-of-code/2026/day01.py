@@ -6,7 +6,6 @@
 
 
 from collections import Counter
-from heapq import nsmallest
 from math import prod
 from pathlib import Path
 
@@ -21,8 +20,9 @@ def read_containers() -> Counter[int]:
 def main() -> None:
     """Prints the solutions to both parts of the puzzle."""
     usage = read_containers()
-    print(prod(i for i, _ in usage.most_common(3)))
-    print(prod(nsmallest(3, usage, key=lambda i: usage[i])))
+    by_usage = sorted(usage, key=lambda i: usage[i])
+    print(prod(by_usage[-3:]))
+    print(prod(by_usage[:3]))
 
 
 if __name__ == "__main__":
