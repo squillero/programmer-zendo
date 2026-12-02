@@ -81,9 +81,7 @@
 //     (10 rerolls: 3.3 bits).
 //   - The passphrase is printed on the terminal and stays in its scrollback
 //     and in tmux/byobu history until cleared. So does the QR code, which
-//     anyone (or any camera) seeing the screen can scan: it lacks the
-//     uppercase word and the special symbols, but that is only 1.6 and 7.1
-//     bits each (59.5 bits left, by default).
+//     anyone (or any camera) seeing the screen can scan.
 //
 // The words are picked in memory, so nothing about them shows in the process
 // list; qrencode reads the passphrase from stdin, not from its command line.
