@@ -31,8 +31,8 @@ const (
 	itDictURL = "https://raw.githubusercontent.com/napolux/paroleitaliane/master/paroleitaliane/60000_parole_italiane.txt"
 
 	downloadTimeout = 5 * time.Second
-	fullListSize    = 7000  // a full downloaded list has 7772 or itListSize entries: fewer means it looks wrong
-	itListSize      = 10000 // the most common Italian words kept
+	fullListSize    = 7000  // a full downloaded list has 7772 (English) or ~12600 (Italian) entries: fewer means it looks wrong
+	itListSize      = 20000 // a cap on the most common Italian words kept; the sources give fewer
 )
 
 var (
@@ -52,8 +52,7 @@ type wordSource struct {
 
 // newWordSource returns the sources of lang, "en" or "it". The downloaded list
 // is cached in a private directory under the temporary directory, which the
-// system may wipe at any time (then it is downloaded again); the shell version
-// uses the same cache.
+// system may wipe at any time (then it is downloaded again).
 func newWordSource(lang string) wordSource {
 	dir := filepath.Join(os.TempDir(), fmt.Sprintf("passphrase-%d", os.Geteuid()))
 	if lang == "it" {
@@ -199,8 +198,8 @@ func fetchEnglishWords() ([]string, error) {
 	return words, err
 }
 
-// fetchItalianWords returns the itListSize most frequent Italian words of 4 to
-// 8 letters, from itFreqURL, that are also in itDictURL; it
+// fetchItalianWords returns the most frequent Italian words of 4 to 8 letters,
+// up to itListSize, from itFreqURL, that are also in itDictURL; it
 // fails if a download fails or the list looks wrong
 func fetchItalianWords() ([]string, error) {
 	freq, err := download(itFreqURL)
@@ -232,7 +231,7 @@ func parseEFF(text string) []string {
 	return words
 }
 
-// parseItalian returns the first itListSize distinct words of freq (lines
+// parseItalian returns the first distinct words, up to itListSize, of freq (lines
 // "word count", most frequent first) that are also in dict (one word per
 // line), both turned into plain letters, keeping only words of 4 to 8 letters
 func parseItalian(freq, dict string) []string {

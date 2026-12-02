@@ -3,50 +3,52 @@
 // https://github.com/squillero/programmer-zendo
 // Free under certain conditions — see the license for details.
 
-// Passphrase prints a passphrase: random common English (or Italian) words,
+// Passphrase prints a passphrase: random common Italian (or English) words,
 // one in uppercase, and a number at a random position, separated by spaces,
 // with a special symbol. On a terminal, if qrencode is installed, it also
-// prints it as a QR code first. It is a port of a Bash script, and shares its
-// cache of the wordlists.
+// prints it as a QR code first, without the special symbols, which it then
+// prints in bold and in color, to be typed in by hand.
 //
 // # Security evaluation
 //
-// Defaults: 3 words, 5 digits, 1 symbol.
+// Defaults: Italian, 3 words, 5 digits, 1 symbol.
 //
-// If the attacker knows everything (this program, the options, the EFF list),
+// If the attacker knows everything (this program, the options, the wordlist),
 // only the random choices count; the method is never the secret (Kerckhoffs):
 //
-//	3 distinct words out of 7772 (the EFF list minus 4 hyphenated)  38.8 bits
+//	3 distinct words out of 12622 (the Italian list)                40.9 bits
 //	which word is in uppercase (1 of 3)                              1.6
 //	the 5-digit number (00000 to 99999)                             16.6
 //	the position of the number (1 of 4)                              2.0
 //	the symbol: 15 singles x 4 parts x 2 sides, or 4 pairs x 4 parts  7.1
-//	total                                                           66.1 bits
+//	total                                                           68.2 bits
 //
 // Commas and separators add nothing, since the options fix them. Every choice
 // is drawn with crypto/rand, the system CSPRNG, and rand.Int has no modulo
-// bias, so the bits are real. 66 bits is a bit more than a random
-// 10-character password over the 94 printable ASCII characters (65.5 bits),
-// but far easier to remember. --italian draws from 10000 words instead of
-// 7772: each word is worth 13.3 bits instead of 12.9, 67.1 bits in all.
+// bias, so the bits are real. 68 bits is more than a random 10-character
+// password over the 94 printable ASCII characters (65.5 bits), but far easier
+// to remember. The Italian list keeps the most frequent words in subtitles
+// that are in a dictionary, up to 20000; the sources give 12622. --english
+// draws from the 7772 words of the EFF list instead: each word is worth 12.9
+// bits instead of 13.6, 66.1 bits in all.
 //
-// Other settings, same assumptions (bits):
+// Other settings, same assumptions (bits, Italian; English in brackets):
 //
-//	-n 2: 51.7    -n 4: 80.0    -n 5: 93.8    -n 6: 107.4
-//	-d 0: 47.0    -x: 73.1      -xx: 80.2
+//	-n 2: 53.1 (51.7)    -n 4: 82.8 (80.0)    -n 5: 97.3 (93.8)    -n 6: 111.6 (107.4)
+//	-d 0: 49.1 (47.0)    -x: 75.2 (73.1)      -xx: 82.3 (80.2)
 //
-// A word is worth 12.9 bits, a digit 3.3, a symbol 6 to 7: words are the
-// cheapest bits to remember. -n 2 is weak.
+// A word is worth 13.6 bits (12.9 in English), a digit 3.3, a symbol 6 to 7:
+// words are the cheapest bits to remember. -n 2 is weak.
 //
-// Average time to crack (2^65 guesses for 66 bits, 2^79 for 80):
+// Average time to crack (2^67 guesses for 68 bits, 2^82 for 83):
 //
 //	online, rate-limited login (< 100 guesses/s): never, at any setting
 //	offline, slow hash (bcrypt, scrypt, Argon2; ~1e4 guesses/s per GPU):
-//	  66 bits, ~1e8 GPU-years: safe
-//	  80 bits (-n 4), ~2e12 GPU-years: safe
+//	  68 bits, ~5e8 GPU-years: safe
+//	  83 bits (-n 4), ~1e13 GPU-years: safe
 //	offline, fast hash (MD5, SHA-1, NTLM; ~1e11 guesses/s per GPU):
-//	  66 bits, ~12 GPU-years, ie. ~4 days on 1000 GPUs: NOT safe
-//	  80 bits (-n 4), ~2e5 GPU-years, ie. ~200 years on 1000 GPUs: safe
+//	  68 bits, ~50 GPU-years, ie. ~19 days on 1000 GPUs: NOT safe
+//	  83 bits (-n 4), ~1e6 GPU-years, ie. ~1400 years on 1000 GPUs: safe
 //
 // So the defaults are fine for web accounts (one passphrase per site) and for
 // secrets behind a slow hash. For secrets that can be attacked offline with a
@@ -58,8 +60,8 @@
 // least as strong, and in practice stronger: brute force over ~30 characters
 // and dictionary attacks with mangling rules cannot reach it, and a pattern
 // attack must also guess the wordlist, the number of words and digits,
-// commas, separator and symbols. Do not count on it, though: EFF-list
-// passphrases are a known pattern, and the 66 bits above are the real
+// commas, separator and symbols. Do not count on it, though: wordlist
+// passphrases are a known pattern, and the 68 bits above are the real
 // guarantee.
 //
 // # Weaknesses and caveats
@@ -67,20 +69,21 @@
 //   - The downloaded lists are trusted. Whoever controls a download (eff.org,
 //     GitHub, the owners of the Italian repos, a TLS-intercepting proxy) can
 //     serve 1000 distinct words padded to 7000 lines, cutting the words from
-//     38.8 to 29.9 bits. Checking the SHA-256 of the lists would close this.
+//     40.9 to 29.9 bits. Checking the SHA-256 of the lists would close this.
 //     The cache is safe: only its owner can write it.
 //   - The fallbacks change the numbers: /usr/share/dict on macOS has ~75k
-//     words (+10 bits, but obscure words), aspell ~41k in English and ~25k in
-//     Italian (+7 and +4), any list at least 1000 words (down to -9).
+//     words (+10 bits in English, but obscure words), aspell ~41k in English
+//     and ~25k in Italian (+7 and +3), any list at least 1000 words (down to
+//     -11).
 //   - Rerolling until you like the result costs up to log2(rerolls) bits
 //     (10 rerolls: 3.3 bits).
 //   - The passphrase is printed on the terminal and stays in its scrollback
-//     and in tmux/byobu history until cleared, and so does the QR code, which
-//     anyone (or any camera) seeing the screen can scan.
+//     and in tmux/byobu history until cleared. So does the QR code, which
+//     anyone (or any camera) seeing the screen can scan: it lacks the special
+//     symbols, but that is only 7.1 bits each (61.1 bits left, by default).
 //
-// Unlike the Bash version, the words are picked in memory, so nothing about
-// them shows in the process list; qrencode reads the passphrase from stdin,
-// not from its command line.
+// The words are picked in memory, so nothing about them shows in the process
+// list; qrencode reads the passphrase from stdin, not from its command line.
 package main
 
 import (
@@ -121,25 +124,28 @@ func usage() string {
 	return strings.ReplaceAll(usageText, "PROG", prog)
 }
 
-const usageText = `Usage: PROG [-v] [-q] [--italian] [-n WORDS] [-d DIGITS] [-,] [-s] [-x...]
+const usageText = `Usage: PROG [-v] [-q] [-I|-E] [-n WORDS] [-d DIGITS] [-,] [-s] [-x...]
 
-Print a passphrase made of random common English words, one in uppercase, and a
-random number at a random position, separated by spaces, with a special symbol.
-On a terminal, if qrencode is installed, also print it as a QR code first.
+Print a passphrase made of random common Italian (or English) words, one in
+uppercase, and a random number at a random position, separated by spaces, with a
+special symbol. On a terminal, if qrencode is installed, also print it, without
+the special symbols, as a QR code first; the symbols are then printed in bold
+and in color, to be typed in by hand.
 
-  --italian  use common Italian words instead of English ones
-  -n WORDS   number of words (default 3)
-  -d DIGITS  number of digits in the number, 0 for no number (default 5);
-             longer numbers are grouped in thousands with "," (1,234,567)
-  -,         do not group the digits of the number with ","
-  -s         separate with "-" instead of spaces
-  -x         add one more special symbol (default 1), each on a random word or
-             on the number: one of !#$%&*+=?@^~_:' at its beginning or end,
-             or "", (), [] or {} around it; repeat for more (-xx gives 3)
-  -v         print debug information, such as the wordlist used and the
-             strength of the passphrase, on stderr
-  -q         do not print the QR code
-  -h, --help show this help
+  -I, --italian  use common Italian words (the default)
+  -E, --english  use common English words, from the EFF list
+  -n WORDS       number of words (default 3)
+  -d DIGITS      number of digits in the number, 0 for no number (default 5);
+                 longer numbers are grouped in thousands with "," (1,234,567)
+  -,             do not group the digits of the number with ","
+  -s             separate with "-" instead of spaces
+  -x             add one more special symbol (default 1), each on a random word
+                 or on the number: one of !#$%&*+=?@^~_:' at its beginning or
+                 end, or "", (), [] or {} around it; repeat for more (-xx gives 3)
+  -v             print debug information, such as the wordlist used and the
+                 strength of the passphrase, on stderr
+  -q             do not print the QR code
+  -h, --help     show this help
 `
 
 // options are the settings given on the command line
@@ -167,10 +173,10 @@ func (e *usageError) Error() string { return e.msg }
 
 var digitsOnly = regexp.MustCompile(`^[0-9]+$`)
 
-// parseArgs parses the command line, as the Bash version does with getopts
-// ':n:d:,sxvqh', after taking out the long options
+// parseArgs parses the command line as getopts ':n:d:IE,sxvqh' would, after
+// taking out the long options
 func parseArgs(args []string) (options, error) {
-	opts := options{lang: "en", separator: " ", specials: 1, thousands: true, qrcode: true}
+	opts := options{lang: "it", separator: " ", specials: 1, thousands: true, qrcode: true}
 	numWords, numDigits := "3", "5"
 
 	// getopts knows no long options: they are taken out of the arguments first
@@ -179,6 +185,8 @@ func parseArgs(args []string) (options, error) {
 		switch {
 		case arg == "--italian":
 			opts.lang = "it"
+		case arg == "--english":
+			opts.lang = "en"
 		case arg == "--help":
 			return opts, errHelp
 		case len(arg) > 2 && strings.HasPrefix(arg, "--"):
@@ -219,6 +227,10 @@ options:
 					numDigits = value
 				}
 				continue options
+			case 'I':
+				opts.lang = "it"
+			case 'E':
+				opts.lang = "en"
 			case ',':
 				opts.thousands = false
 			case 's':
@@ -278,8 +290,35 @@ func randBelow(n int) int {
 	return int(r.Int64())
 }
 
+// passphrase is a passphrase in parts, the words and the number, with the
+// special symbols before and after each part
+type passphrase struct {
+	parts, before, after []string
+	separator            string
+}
+
+// withoutSymbols returns the passphrase without its special symbols
+func (p passphrase) withoutSymbols() string {
+	return strings.Join(p.parts, p.separator)
+}
+
+// withSymbols returns the passphrase with its special symbols, each run of
+// them passed through style
+func (p passphrase) withSymbols(style func(string) string) string {
+	parts := make([]string, len(p.parts))
+	for i, part := range p.parts {
+		parts[i] = style(p.before[i]) + part + style(p.after[i])
+	}
+	return strings.Join(parts, p.separator)
+}
+
+// String returns the passphrase with its special symbols, as it is
+func (p passphrase) String() string {
+	return p.withSymbols(func(s string) string { return s })
+}
+
 // makePassphrase builds a passphrase from the distinct words of dict
-func makePassphrase(dict []string, opts options) string {
+func makePassphrase(dict []string, opts options) passphrase {
 	// Distinct random words
 	picked := make([]string, 0, opts.words)
 	seen := make(map[string]bool)
@@ -308,10 +347,17 @@ func makePassphrase(dict []string, opts options) string {
 		pos := randBelow(opts.words + 1)
 		parts = append(append(append([]string{}, picked[:pos]...), n), picked[pos:]...)
 	}
+	p := passphrase{
+		parts:     parts,
+		before:    make([]string, len(parts)),
+		after:     make([]string, len(parts)),
+		separator: opts.separator,
+	}
 
 	// Special symbols on a random part, word or number: either a single
 	// character, at its beginning or end, or a pair of brackets or quotes
-	// around it; each of the singles and pairs is equally likely
+	// around it; each of the singles and pairs is equally likely, and a later
+	// symbol goes outside the earlier ones
 	choices := len(singles) + len(pairs)/2
 	for range opts.specials {
 		c := randBelow(choices)
@@ -319,15 +365,15 @@ func makePassphrase(dict []string, opts options) string {
 		switch {
 		case c >= len(singles):
 			c = (c - len(singles)) * 2
-			parts[i] = pairs[c:c+1] + parts[i] + pairs[c+1:c+2]
+			p.before[i] = pairs[c:c+1] + p.before[i]
+			p.after[i] += pairs[c+1 : c+2]
 		case randBelow(2) == 1:
-			parts[i] += singles[c : c+1]
+			p.after[i] += singles[c : c+1]
 		default:
-			parts[i] = singles[c:c+1] + parts[i]
+			p.before[i] = singles[c:c+1] + p.before[i]
 		}
 	}
-
-	return strings.Join(parts, opts.separator)
+	return p
 }
 
 // strength returns the bits of a passphrase made with opts from dictSize
@@ -385,9 +431,9 @@ func groupThousands(number string) string {
 	return number + grouped
 }
 
-// printQRCode prints passphrase as a QR code with qrencode, which reads it
-// from stdin, not from its command line, visible in ps
-func printQRCode(passphrase string) {
+// printQRCode prints text as a QR code with qrencode, which reads it from
+// stdin, not from its command line, visible in ps
+func printQRCode(text string) {
 	path, err := exec.LookPath("qrencode")
 	if err != nil {
 		dotWarning("qrencode not found, no QR code generated")
@@ -397,9 +443,9 @@ func printQRCode(passphrase string) {
 		fmt.Println() // apart from the debug information
 	}
 	cmd := exec.Command(path, "-t", "ANSIUTF8", "-l", "H")
-	cmd.Stdin = strings.NewReader(passphrase)
+	cmd.Stdin = strings.NewReader(text)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	_ = cmd.Run() // as in the Bash version, a failure leaves just the text
+	_ = cmd.Run() // a failure leaves just the text
 	fmt.Println()
 }
 
@@ -428,19 +474,20 @@ func main() {
 	}
 	debug(fmt.Sprintf("Using %d candidate words", len(dict)))
 
-	passphrase := makePassphrase(dict, opts)
+	p := makePassphrase(dict, opts)
 	rate := strings.Replace(fmt.Sprintf("%.0e", guessRate), "e+", "e", 1)
 	bits := strength(len(dict), opts)
 	debug(fmt.Sprintf("Known algorithm (%.1f bits): %s years to crack @ %s guesses/s",
 		bits, formatYears(crackYears(bits)), rate))
-	bits = bruteForceStrength(passphrase)
+	bits = bruteForceStrength(p.String())
 	debug(fmt.Sprintf("Brute force (%.1f bits): %s years to crack @ %s guesses/s",
 		bits, formatYears(crackYears(bits)), rate))
 
-	// First a QR code of the passphrase, only on a terminal so that pipes get
-	// just the text
+	// First a QR code of the passphrase without its special symbols, only on
+	// a terminal so that pipes get just the text; then the passphrase, with
+	// the symbols in bold and in color, to be typed in by hand after scanning
 	if opts.qrcode && isatty.IsTerminal(os.Stdout.Fd()) {
-		printQRCode(passphrase)
+		printQRCode(p.withoutSymbols())
 	}
-	fmt.Println(passphrase)
+	fmt.Println(p.withSymbols(fancySymbols))
 }

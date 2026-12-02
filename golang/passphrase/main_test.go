@@ -15,20 +15,25 @@ import (
 )
 
 func TestParseArgs(t *testing.T) {
-	defaults := options{lang: "en", words: 3, digits: 5, separator: " ", specials: 1, thousands: true, qrcode: true}
+	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1, thousands: true, qrcode: true}
 	tests := []struct {
 		args []string
 		want func(o *options)
 	}{
 		{nil, func(o *options) {}},
-		{[]string{"--italian"}, func(o *options) { o.lang = "it" }},
+		{[]string{"--italian"}, func(o *options) {}},
+		{[]string{"--english"}, func(o *options) { o.lang = "en" }},
+		{[]string{"-E"}, func(o *options) { o.lang = "en" }},
+		{[]string{"-E", "-I"}, func(o *options) {}},
+		{[]string{"--english", "-In4"}, func(o *options) { o.words = 4 }},
+		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode = "en", false }},
 		{[]string{"-n", "6"}, func(o *options) { o.words = 6 }},
 		{[]string{"-n08"}, func(o *options) { o.words = 8 }},
 		{[]string{"-d", "0"}, func(o *options) { o.digits = 0 }},
 		{[]string{"-sxxq,v"}, func(o *options) {
 			o.separator, o.specials, o.qrcode, o.thousands, o.verbose = "-", 3, false, false, true
 		}},
-		{[]string{"-n", "--italian", "3"}, func(o *options) { o.lang, o.words = "it", 3 }},
+		{[]string{"-n", "--english", "3"}, func(o *options) { o.lang, o.words = "en", 3 }},
 		{[]string{"-x", "--"}, func(o *options) { o.specials = 2 }},
 	}
 	for _, tt := range tests {
@@ -91,18 +96,26 @@ func TestGroupThousands(t *testing.T) {
 func TestStrength(t *testing.T) {
 	// The figures of the security evaluation, in the package documentation
 	tests := []struct {
-		opts options
-		want float64
+		opts         options
+		italian, eff float64 // 12622 and 7772 words
 	}{
-		{options{words: 3, digits: 5, specials: 1}, 66.1},
-		{options{words: 4, digits: 5, specials: 1}, 80.0},
-		{options{words: 2, digits: 5, specials: 1}, 51.7},
-		{options{words: 3, digits: 0, specials: 1}, 47.0},
-		{options{words: 3, digits: 5, specials: 3}, 80.2},
+		{options{words: 3, digits: 5, specials: 1}, 68.2, 66.1},
+		{options{words: 2, digits: 5, specials: 1}, 53.1, 51.7},
+		{options{words: 4, digits: 5, specials: 1}, 82.8, 80.0},
+		{options{words: 5, digits: 5, specials: 1}, 97.3, 93.8},
+		{options{words: 6, digits: 5, specials: 1}, 111.6, 107.4},
+		{options{words: 3, digits: 0, specials: 1}, 49.1, 47.0},
+		{options{words: 3, digits: 5, specials: 2}, 75.2, 73.1},
+		{options{words: 3, digits: 5, specials: 3}, 82.3, 80.2},
 	}
 	for _, tt := range tests {
-		if got := strength(7772, tt.opts); math.Abs(got-tt.want) > 0.05 {
-			t.Errorf("strength(%+v) = %.2f, want %.1f", tt.opts, got, tt.want)
+		for _, c := range []struct {
+			dictSize int
+			want     float64
+		}{{12622, tt.italian}, {7772, tt.eff}} {
+			if got := strength(c.dictSize, tt.opts); math.Abs(got-c.want) > 0.05 {
+				t.Errorf("strength(%d, %+v) = %.2f, want %.1f", c.dictSize, tt.opts, got, c.want)
+			}
 		}
 	}
 }
@@ -145,7 +158,8 @@ func TestMakePassphrase(t *testing.T) {
 		{words: 6, digits: 7, separator: "-", specials: 2},
 	} {
 		for range 100 {
-			p := makePassphrase(dict, opts)
+			pp := makePassphrase(dict, opts)
+			p := pp.String()
 			parts := strings.Split(p, opts.separator)
 			want := opts.words
 			if opts.digits > 0 {
@@ -184,6 +198,24 @@ func TestMakePassphrase(t *testing.T) {
 			// A pair counts for 2 characters
 			if symbols < opts.specials || symbols > 2*opts.specials {
 				t.Errorf("%q: %d symbol characters for %d symbols", p, symbols, opts.specials)
+			}
+
+			// Without the symbols, the same parts, trimmed
+			trimmed := make([]string, len(parts))
+			for i, part := range parts {
+				trimmed[i] = strings.Trim(part, `!#$%&*+=?@^~_:'"()[]{}`)
+			}
+			if got, want := pp.withoutSymbols(), strings.Join(trimmed, opts.separator); got != want {
+				t.Errorf("%q: withoutSymbols() = %q, want %q", p, got, want)
+			}
+
+			// Styled, the symbols and nothing else
+			styled := pp.withSymbols(func(s string) string { return "<" + s + ">" })
+			if got := strings.NewReplacer("<", "", ">", "").Replace(styled); got != p {
+				t.Errorf("%q: withSymbols() = %q", p, styled)
+			}
+			if strings.Count(styled, "<") != 2*len(parts) {
+				t.Errorf("%q: withSymbols() = %q, want every part styled on both sides", p, styled)
 			}
 		}
 	}
