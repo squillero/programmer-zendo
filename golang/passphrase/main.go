@@ -5,11 +5,14 @@
 
 // Passphrase prints a passphrase: random common Italian (or English) words,
 // one in uppercase, and a number at a random position, separated by spaces,
-// with a special symbol. On a terminal, if qrencode is installed, it also
-// prints it as a QR code first, as it was before the uppercase word and the
-// special symbols: all in lowercase, without symbols. The symbols are then
-// printed in bold and in color: after scanning, the uppercase word and the
-// symbols are typed in by hand.
+// with a special symbol, which is printed in bold and in color on a terminal.
+// With -q, if qrencode is installed, it first prints a QR code of the
+// passphrase as it was before the uppercase word and the special symbols: all
+// in lowercase, without symbols; after scanning, the uppercase word and the
+// symbols are typed in by hand. With -i, it also prints three lines, to be sent
+// on separate channels (one over the phone, say): the passphrase all in
+// lowercase and without symbols, which word is in uppercase, and where the
+// symbols go, in Italian or in English, as the words.
 //
 // # Security evaluation
 //
@@ -18,7 +21,7 @@
 // If the attacker knows everything (this program, the options, the wordlist),
 // only the random choices count; the method is never the secret (Kerckhoffs):
 //
-//	3 distinct words out of 12622 (the Italian list)                40.9 bits
+//	3 distinct words out of 12621 (the Italian list)                40.9 bits
 //	which word is in uppercase (1 of 3)                              1.6
 //	the 5-digit number (00000 to 99999)                             16.6
 //	the position of the number (1 of 4)                              2.0
@@ -30,7 +33,7 @@
 // bias, so the bits are real. 68 bits is more than a random 10-character
 // password over the 94 printable ASCII characters (65.5 bits), but far easier
 // to remember. The Italian list keeps the most frequent words in subtitles
-// that are in a dictionary, up to 20000; the sources give 12622. --english
+// that are in a dictionary, up to 20000; the sources give 12621. --english
 // draws from the 7772 words of the EFF list instead: each word is worth 12.9
 // bits instead of 13.6, 66.1 bits in all.
 //
@@ -100,8 +103,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/mattn/go-isatty"
 )
 
 const (
@@ -125,14 +126,11 @@ func usage() string {
 	return strings.ReplaceAll(usageText, "PROG", prog)
 }
 
-const usageText = `Usage: PROG [-v] [-q] [-I|-E] [-n WORDS] [-d DIGITS] [-,] [-s] [-x...]
+const usageText = `Usage: PROG [-v] [-q] [-i] [-I|-E] [-n WORDS] [-d DIGITS] [-,] [-s] [-x...]
 
 Print a passphrase made of random common Italian (or English) words, one in
 uppercase, and a random number at a random position, separated by spaces, with a
-special symbol. On a terminal, if qrencode is installed, also print it as a QR
-code first, all in lowercase and without the special symbols; the symbols are
-then printed in bold and in color, so that, after scanning, the uppercase word
-and the symbols can be typed in by hand.
+special symbol, in bold and in color on a terminal.
 
   -I, --italian  use common Italian words (the default)
   -E, --english  use common English words, from the EFF list
@@ -141,12 +139,15 @@ and the symbols can be typed in by hand.
                  longer numbers are grouped in thousands with "," (1,234,567)
   -,             do not group the digits of the number with ","
   -s             separate with "-" instead of spaces
-  -x             add one more special symbol (default 1), each on a random word
-                 or on the number: one of !#$%&*+=?@^~_:' at its beginning or
-                 end, or "", (), [] or {} around it; repeat for more (-xx gives 3)
+  -x             add more special symbols, default 1, repeat for more
+                 (eg. -xx gives 3)
   -v             print debug information, such as the wordlist used and the
                  strength of the passphrase, on stderr
-  -q             do not print the QR code
+  -q             also print a QR code (with qrencode), all lowercase and
+                 without symbols
+  -i             also print three lines to send on separate channels: the
+                 passphrase all lowercase and without symbols, the uppercase
+                 word, and where the symbols go
   -h, --help     show this help
 `
 
@@ -159,6 +160,7 @@ type options struct {
 	specials  int
 	thousands bool
 	qrcode    bool
+	explain   bool
 	verbose   bool
 }
 
@@ -175,10 +177,10 @@ func (e *usageError) Error() string { return e.msg }
 
 var digitsOnly = regexp.MustCompile(`^[0-9]+$`)
 
-// parseArgs parses the command line as getopts ':n:d:IE,sxvqh' would, after
+// parseArgs parses the command line as getopts ':n:d:IE,sxvqih' would, after
 // taking out the long options
 func parseArgs(args []string) (options, error) {
-	opts := options{lang: "it", separator: " ", specials: 1, thousands: true, qrcode: true}
+	opts := options{lang: "it", separator: " ", specials: 1, thousands: true}
 	numWords, numDigits := "3", "5"
 
 	// getopts knows no long options: they are taken out of the arguments first
@@ -242,7 +244,9 @@ options:
 			case 'v':
 				opts.verbose = true
 			case 'q':
-				opts.qrcode = false
+				opts.qrcode = true
+			case 'i':
+				opts.explain = true
 			case 'h':
 				return opts, errHelp
 			default:
@@ -292,11 +296,21 @@ func randBelow(n int) int {
 	return int(r.Int64())
 }
 
+// symbol is a special symbol on a part of the passphrase
+type symbol struct {
+	part int    // the index of the part
+	text string // a single character, or a pair of brackets or quotes
+	end  bool   // a single character at the end of the part, not at its beginning
+}
+
 // passphrase is a passphrase in parts, the words and the number, with the
-// special symbols before and after each part
+// special symbols on them
 type passphrase struct {
-	parts, before, after []string
-	separator            string
+	parts     []string // one of the words in uppercase
+	upper     int      // the index of the part in uppercase
+	number    int      // the index of the number, -1 if there is none
+	symbols   []symbol // in the order they were added, each outside the earlier ones
+	separator string
 }
 
 // plain returns the passphrase as it was before the uppercase word and the
@@ -308,11 +322,107 @@ func (p passphrase) plain() string {
 // withSymbols returns the passphrase with its special symbols, each run of
 // them passed through style
 func (p passphrase) withSymbols(style func(string) string) string {
+	before := make([]string, len(p.parts))
+	after := make([]string, len(p.parts))
+	for _, s := range p.symbols {
+		switch {
+		case len(s.text) == 2:
+			before[s.part] = s.text[:1] + before[s.part]
+			after[s.part] += s.text[1:]
+		case s.end:
+			after[s.part] += s.text
+		default:
+			before[s.part] = s.text + before[s.part]
+		}
+	}
 	parts := make([]string, len(p.parts))
 	for i, part := range p.parts {
-		parts[i] = style(p.before[i]) + part + style(p.after[i])
+		parts[i] = style(before[i]) + part + style(after[i])
 	}
 	return strings.Join(parts, p.separator)
+}
+
+// explanations are the sentences of the instructions, in each language
+var explanations = map[string]struct {
+	upper, start, end, around, then string
+	of, number, ofNumber            string            // "of" a word, the number, "of" the number
+	singles, pairs                  map[string]string // with their article, if any
+}{
+	"it": {
+		upper:    "La parola %s è scritta in MAIUSCOLO",
+		start:    "metti %s all'inizio %s",
+		end:      "metti %s alla fine %s",
+		around:   "scrivi %s fra %s",
+		then:     ", poi ",
+		of:       "di %s",
+		number:   "il numero",
+		ofNumber: "del numero",
+		singles: map[string]string{
+			"!": "un punto esclamativo", "#": "un diesis", "$": "un dollaro", "%": "un percento",
+			"&": "una e commerciale", "*": "un asterisco", "+": "un più", "=": "un uguale",
+			"?": "un punto interrogativo", "@": "una chiocciola", "^": "un accento circonflesso",
+			"~": "una tilde", "_": "un trattino basso", ":": "i due punti", "'": "un apostrofo",
+		},
+		pairs: map[string]string{
+			`""`: "virgolette", "()": "parentesi tonde", "[]": "parentesi quadre", "{}": "parentesi graffe",
+		},
+	},
+	"en": {
+		upper:    "The word %s is written in UPPERCASE",
+		start:    "put %s at the start %s",
+		end:      "put %s at the end %s",
+		around:   "put %s in %s",
+		then:     ", then ",
+		of:       "of %s",
+		number:   "the number",
+		ofNumber: "of the number",
+		singles: map[string]string{
+			"!": "an exclamation mark", "#": "a hash", "$": "a dollar sign", "%": "a percent sign",
+			"&": "an ampersand", "*": "an asterisk", "+": "a plus sign", "=": "an equals sign",
+			"?": "a question mark", "@": "an at sign", "^": "a caret",
+			"~": "a tilde", "_": "an underscore", ":": "a colon", "'": "an apostrophe",
+		},
+		pairs: map[string]string{
+			`""`: "double quotes", "()": "round brackets", "[]": "square brackets", "{}": "curly brackets",
+		},
+	},
+}
+
+// instructions returns three lines, in lang, that together give the
+// passphrase: the passphrase all in lowercase and without symbols, which word
+// is in uppercase, and where the special symbols go, in the order they are to
+// be added. The words are named all in lowercase, as in the first line, and
+// the number as "the number".
+func (p passphrase) instructions(lang string) []string {
+	e := explanations[lang]
+	name := func(i int) string {
+		if i == p.number {
+			return e.number
+		}
+		return strings.ToLower(p.parts[i])
+	}
+	of := func(i int) string {
+		if i == p.number {
+			return e.ofNumber
+		}
+		return fmt.Sprintf(e.of, name(i))
+	}
+	steps := make([]string, len(p.symbols))
+	for k, s := range p.symbols {
+		switch {
+		case len(s.text) == 2:
+			steps[k] = fmt.Sprintf(e.around, name(s.part), e.pairs[s.text])
+		case s.end:
+			steps[k] = fmt.Sprintf(e.end, e.singles[s.text]+" ("+s.text+")", of(s.part))
+		default:
+			steps[k] = fmt.Sprintf(e.start, e.singles[s.text]+" ("+s.text+")", of(s.part))
+		}
+	}
+	symbols := strings.Join(steps, e.then)
+	if symbols != "" {
+		symbols = strings.ToUpper(symbols[:1]) + symbols[1:]
+	}
+	return []string{p.plain(), fmt.Sprintf(e.upper, name(p.upper)), symbols}
 }
 
 // String returns the passphrase with its special symbols, as it is
@@ -333,11 +443,11 @@ func makePassphrase(dict []string, opts options) passphrase {
 	}
 
 	// One of them in uppercase
-	i := randBelow(opts.words)
-	picked[i] = strings.ToUpper(picked[i])
+	upper := randBelow(opts.words)
+	picked[upper] = strings.ToUpper(picked[upper])
 
 	// The number, one random digit at a time, inserted at a random position
-	parts := picked
+	parts, at := picked, -1
 	if opts.digits > 0 {
 		var number strings.Builder
 		for range opts.digits {
@@ -349,13 +459,12 @@ func makePassphrase(dict []string, opts options) passphrase {
 		}
 		pos := randBelow(opts.words + 1)
 		parts = append(append(append([]string{}, picked[:pos]...), n), picked[pos:]...)
+		if upper >= pos {
+			upper++
+		}
+		at = pos
 	}
-	p := passphrase{
-		parts:     parts,
-		before:    make([]string, len(parts)),
-		after:     make([]string, len(parts)),
-		separator: opts.separator,
-	}
+	p := passphrase{parts: parts, upper: upper, number: at, separator: opts.separator}
 
 	// Special symbols on a random part, word or number: either a single
 	// character, at its beginning or end, or a pair of brackets or quotes
@@ -365,15 +474,11 @@ func makePassphrase(dict []string, opts options) passphrase {
 	for range opts.specials {
 		c := randBelow(choices)
 		i := randBelow(len(parts))
-		switch {
-		case c >= len(singles):
+		if c >= len(singles) {
 			c = (c - len(singles)) * 2
-			p.before[i] = pairs[c:c+1] + p.before[i]
-			p.after[i] += pairs[c+1 : c+2]
-		case randBelow(2) == 1:
-			p.after[i] += singles[c : c+1]
-		default:
-			p.before[i] = singles[c:c+1] + p.before[i]
+			p.symbols = append(p.symbols, symbol{part: i, text: pairs[c : c+2]})
+		} else {
+			p.symbols = append(p.symbols, symbol{part: i, text: singles[c : c+1], end: randBelow(2) == 1})
 		}
 	}
 	return p
@@ -486,12 +591,18 @@ func main() {
 	debug(fmt.Sprintf("Brute force (%.1f bits): %s years to crack @ %s guesses/s",
 		bits, formatYears(crackYears(bits)), rate))
 
-	// First a QR code of the passphrase all in lowercase and without its
-	// special symbols, only on a terminal so that pipes get just the text;
-	// then the passphrase, with the symbols in bold and in color: after
-	// scanning, the uppercase word and the symbols are typed in by hand
-	if opts.qrcode && isatty.IsTerminal(os.Stdout.Fd()) {
+	// With -q, first a QR code of the passphrase all in lowercase and without
+	// its special symbols: after scanning, the uppercase word and the symbols
+	// are typed in by hand. Then the passphrase, with the symbols in bold and
+	// in color on a terminal, and, with -i, the lines to send apart
+	if opts.qrcode {
 		printQRCode(p.plain())
 	}
 	fmt.Println(p.withSymbols(fancySymbols))
+	if opts.explain {
+		fmt.Println()
+		for _, line := range p.instructions(opts.lang) {
+			fmt.Println(line)
+		}
+	}
 }

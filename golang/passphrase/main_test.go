@@ -10,12 +10,13 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestParseArgs(t *testing.T) {
-	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1, thousands: true, qrcode: true}
+	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1, thousands: true}
 	tests := []struct {
 		args []string
 		want func(o *options)
@@ -26,12 +27,14 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"-E"}, func(o *options) { o.lang = "en" }},
 		{[]string{"-E", "-I"}, func(o *options) {}},
 		{[]string{"--english", "-In4"}, func(o *options) { o.words = 4 }},
-		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode = "en", false }},
+		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode = "en", true }},
+		{[]string{"-i"}, func(o *options) { o.explain = true }},
+		{[]string{"-iq"}, func(o *options) { o.explain, o.qrcode = true, true }},
 		{[]string{"-n", "6"}, func(o *options) { o.words = 6 }},
 		{[]string{"-n08"}, func(o *options) { o.words = 8 }},
 		{[]string{"-d", "0"}, func(o *options) { o.digits = 0 }},
 		{[]string{"-sxxq,v"}, func(o *options) {
-			o.separator, o.specials, o.qrcode, o.thousands, o.verbose = "-", 3, false, false, true
+			o.separator, o.specials, o.qrcode, o.thousands, o.verbose = "-", 3, true, false, true
 		}},
 		{[]string{"-n", "--english", "3"}, func(o *options) { o.lang, o.words = "en", 3 }},
 		{[]string{"-x", "--"}, func(o *options) { o.specials = 2 }},
@@ -97,7 +100,7 @@ func TestStrength(t *testing.T) {
 	// The figures of the security evaluation, in the package documentation
 	tests := []struct {
 		opts         options
-		italian, eff float64 // 12622 and 7772 words
+		italian, eff float64 // 12621 and 7772 words
 	}{
 		{options{words: 3, digits: 5, specials: 1}, 68.2, 66.1},
 		{options{words: 2, digits: 5, specials: 1}, 53.1, 51.7},
@@ -112,7 +115,7 @@ func TestStrength(t *testing.T) {
 		for _, c := range []struct {
 			dictSize int
 			want     float64
-		}{{12622, tt.italian}, {7772, tt.eff}} {
+		}{{12621, tt.italian}, {7772, tt.eff}} {
 			if got := strength(c.dictSize, tt.opts); math.Abs(got-c.want) > 0.05 {
 				t.Errorf("strength(%d, %+v) = %.2f, want %.1f", c.dictSize, tt.opts, got, c.want)
 			}
@@ -216,6 +219,70 @@ func TestMakePassphrase(t *testing.T) {
 			}
 			if strings.Count(styled, "<") != 2*len(parts) {
 				t.Errorf("%q: withSymbols() = %q, want every part styled on both sides", p, styled)
+			}
+
+			// The part in uppercase is the one named in the instructions
+			if !upperWord.MatchString(pp.parts[pp.upper]) {
+				t.Errorf("%q: part %d, %q, is not the one in uppercase", p, pp.upper, pp.parts[pp.upper])
+			}
+			if lines := pp.instructions("en"); len(lines) != 3 || lines[0] != pp.plain() ||
+				!strings.Contains(lines[1], " "+strings.ToLower(pp.parts[pp.upper])+" ") {
+				t.Errorf("%q: instructions %q", p, lines)
+			}
+		}
+	}
+}
+
+func TestInstructions(t *testing.T) {
+	p := passphrase{
+		parts:  []string{"casa", "58,420", "TAVOLO"},
+		upper:  2,
+		number: 1,
+		symbols: []symbol{
+			{part: 0, text: "[]"},
+			{part: 0, text: "!"},
+			{part: 1, text: "+", end: true},
+			{part: 2, text: `""`},
+			{part: 1, text: "()"},
+		},
+		separator: " ",
+	}
+	if got, want := p.String(), `![casa] (58,420+) "TAVOLO"`; got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
+	}
+	for lang, want := range map[string][]string{
+		"it": {
+			"casa 58,420 tavolo",
+			"La parola tavolo è scritta in MAIUSCOLO",
+			"Scrivi casa fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio di casa, " +
+				"poi metti un più (+) alla fine del numero, poi scrivi tavolo fra virgolette, " +
+				"poi scrivi il numero fra parentesi tonde",
+		},
+		"en": {
+			"casa 58,420 tavolo",
+			"The word tavolo is written in UPPERCASE",
+			"Put casa in square brackets, then put an exclamation mark (!) at the start of casa, " +
+				"then put a plus sign (+) at the end of the number, then put tavolo in double quotes, " +
+				"then put the number in round brackets",
+		},
+	} {
+		if got := p.instructions(lang); !slices.Equal(got, want) {
+			t.Errorf("instructions(%q) = %q, want %q", lang, got, want)
+		}
+	}
+}
+
+func TestExplanations(t *testing.T) {
+	// Every single and pair has a name, in every language
+	for lang, e := range explanations {
+		for _, c := range singles {
+			if e.singles[string(c)] == "" {
+				t.Errorf("%s: no name for %q", lang, c)
+			}
+		}
+		for i := 0; i < len(pairs); i += 2 {
+			if e.pairs[pairs[i:i+2]] == "" {
+				t.Errorf("%s: no name for %q", lang, pairs[i:i+2])
 			}
 		}
 	}
