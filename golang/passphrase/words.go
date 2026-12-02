@@ -234,6 +234,7 @@ func parseEFF(text string) []string {
 // parseItalian returns the first distinct words, up to itListSize, of freq (lines
 // "word count", most frequent first) that are also in dict (one word per
 // line), both turned into plain letters, keeping only words of 4 to 8 letters
+// and dropping elided ones, which end with an apostrophe
 func parseItalian(freq, dict string) []string {
 	known := make(map[string]bool)
 	for _, line := range lines(dict) {
@@ -242,7 +243,12 @@ func parseItalian(freq, dict string) []string {
 	var words []string
 	seen := make(map[string]bool)
 	for _, line := range lines(freq) {
-		w := plainLetters(firstField(line))
+		// An elided word, such as dall', is dropped, not cut down to dall
+		field := firstField(line)
+		if strings.HasSuffix(field, "'") || strings.HasSuffix(field, "’") {
+			continue
+		}
+		w := plainLetters(field)
 		if !shortWord.MatchString(w) || !known[w] || seen[w] {
 			continue
 		}

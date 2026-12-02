@@ -20,8 +20,8 @@ func TestParseEFF(t *testing.T) {
 }
 
 func TestParseItalian(t *testing.T) {
-	freq := "e 100\nnon 95\nè 90\nl' 85\nperché 80\ncasa 75\r\nmario 70\nperche 65\nCittà 60\nlunghissimo 55\n  tavolo 50\nmp3 45\n"
-	dict := "casa\r\nperché\nnon\ncittà\nlunghissimo\ntavolo\ne\nl\nmp\n"
+	freq := "e 100\nnon 95\nè 90\nl' 85\nperché 80\ndall' 78\ncasa 75\r\nquell’ 72\nmario 70\nperche 65\nCittà 60\nlunghissimo 55\n  tavolo 50\nmp3 45\n"
+	dict := "casa\r\nperché\nnon\ncittà\nlunghissimo\ntavolo\ne\nl\nmp\ndall\nquell\n"
 	want := []string{"perche", "casa", "citta", "tavolo"}
 	if got := parseItalian(freq, dict); !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
