@@ -6,13 +6,13 @@
 // Passphrase prints a passphrase: random common Italian (or English) words,
 // one in uppercase, and a number at a random position, separated by spaces,
 // with a special symbol, which is printed in bold and in color on a terminal.
-// With -q, if qrencode is installed, it first prints a QR code of the
-// passphrase as it was before the uppercase word and the special symbols: all
-// in lowercase, without symbols; after scanning, the uppercase word and the
-// symbols are typed in by hand. With -i, it also prints three lines, to be sent
-// on separate channels (one over the phone, say): the passphrase all in
-// lowercase and without symbols, which word is in uppercase, and where the
-// symbols go, in Italian or in English, as the words.
+// With -i, it also prints three lines, to be sent on separate channels (one
+// over the phone, say): the passphrase as it was before the uppercase word and
+// the special symbols, all in lowercase and without symbols; which word is in
+// uppercase; and where the symbols go, in Italian or in English, as the words.
+// -q implies -i and, if qrencode is installed, also prints a QR code of the
+// first line right above it; after scanning, the uppercase word and the
+// symbols are typed in by hand.
 //
 // # Security evaluation
 //
@@ -143,11 +143,10 @@ special symbol, in bold and in color on a terminal.
                  (eg. -xx gives 3)
   -v             print debug information, such as the wordlist used and the
                  strength of the passphrase, on stderr
-  -q             also print a QR code (with qrencode), all lowercase and
-                 without symbols
   -i             also print three lines to send on separate channels: the
                  passphrase all lowercase and without symbols, the uppercase
                  word, and where the symbols go
+  -q             as -i, with a QR code (with qrencode) of the first line
   -h, --help     show this help
 `
 
@@ -244,7 +243,7 @@ options:
 			case 'v':
 				opts.verbose = true
 			case 'q':
-				opts.qrcode = true
+				opts.qrcode, opts.explain = true, true
 			case 'i':
 				opts.explain = true
 			case 'h':
@@ -547,14 +546,10 @@ func printQRCode(text string) {
 		dotWarning("qrencode not found, no QR code generated")
 		return
 	}
-	if verbose {
-		fmt.Println() // apart from the debug information
-	}
 	cmd := exec.Command(path, "-t", "ANSIUTF8", "-l", "H")
 	cmd.Stdin = strings.NewReader(text)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	_ = cmd.Run() // a failure leaves just the text
-	fmt.Println()
 }
 
 func main() {
@@ -591,16 +586,16 @@ func main() {
 	debug(fmt.Sprintf("Brute force (%.1f bits): %s years to crack @ %s guesses/s",
 		bits, formatYears(crackYears(bits)), rate))
 
-	// With -q, first a QR code of the passphrase all in lowercase and without
-	// its special symbols: after scanning, the uppercase word and the symbols
-	// are typed in by hand. Then the passphrase, with the symbols in bold and
-	// in color on a terminal, and, with -i, the lines to send apart
-	if opts.qrcode {
-		printQRCode(p.plain())
-	}
+	// The passphrase, with the symbols in bold and in color on a terminal;
+	// then, with -i, the lines to send apart, and, with -q, right above the
+	// first one, all in lowercase and without symbols, its QR code: after
+	// scanning, the uppercase word and the symbols are typed in by hand
 	fmt.Println(p.withSymbols(fancySymbols))
 	if opts.explain {
 		fmt.Println()
+		if opts.qrcode {
+			printQRCode(p.plain())
+		}
 		for _, line := range p.instructions(opts.lang) {
 			fmt.Println(line)
 		}

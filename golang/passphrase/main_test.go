@@ -27,14 +27,14 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"-E"}, func(o *options) { o.lang = "en" }},
 		{[]string{"-E", "-I"}, func(o *options) {}},
 		{[]string{"--english", "-In4"}, func(o *options) { o.words = 4 }},
-		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode = "en", true }},
+		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode, o.explain = "en", true, true }},
 		{[]string{"-i"}, func(o *options) { o.explain = true }},
 		{[]string{"-iq"}, func(o *options) { o.explain, o.qrcode = true, true }},
 		{[]string{"-n", "6"}, func(o *options) { o.words = 6 }},
 		{[]string{"-n08"}, func(o *options) { o.words = 8 }},
 		{[]string{"-d", "0"}, func(o *options) { o.digits = 0 }},
 		{[]string{"-sxxq,v"}, func(o *options) {
-			o.separator, o.specials, o.qrcode, o.thousands, o.verbose = "-", 3, true, false, true
+			o.separator, o.specials, o.qrcode, o.explain, o.thousands, o.verbose = "-", 3, true, true, false, true
 		}},
 		{[]string{"-n", "--english", "3"}, func(o *options) { o.lang, o.words = "en", 3 }},
 		{[]string{"-x", "--"}, func(o *options) { o.specials = 2 }},
