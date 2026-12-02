@@ -6,8 +6,10 @@
 // Passphrase prints a passphrase: random common Italian (or English) words,
 // one in uppercase, and a number at a random position, separated by spaces,
 // with a special symbol. On a terminal, if qrencode is installed, it also
-// prints it as a QR code first, without the special symbols, which it then
-// prints in bold and in color, to be typed in by hand.
+// prints it as a QR code first, as it was before the uppercase word and the
+// special symbols: all in lowercase, without symbols. The symbols are then
+// printed in bold and in color: after scanning, the uppercase word and the
+// symbols are typed in by hand.
 //
 // # Security evaluation
 //
@@ -79,8 +81,9 @@
 //     (10 rerolls: 3.3 bits).
 //   - The passphrase is printed on the terminal and stays in its scrollback
 //     and in tmux/byobu history until cleared. So does the QR code, which
-//     anyone (or any camera) seeing the screen can scan: it lacks the special
-//     symbols, but that is only 7.1 bits each (61.1 bits left, by default).
+//     anyone (or any camera) seeing the screen can scan: it lacks the
+//     uppercase word and the special symbols, but that is only 1.6 and 7.1
+//     bits each (59.5 bits left, by default).
 //
 // The words are picked in memory, so nothing about them shows in the process
 // list; qrencode reads the passphrase from stdin, not from its command line.
@@ -128,9 +131,10 @@ const usageText = `Usage: PROG [-v] [-q] [-I|-E] [-n WORDS] [-d DIGITS] [-,] [-s
 
 Print a passphrase made of random common Italian (or English) words, one in
 uppercase, and a random number at a random position, separated by spaces, with a
-special symbol. On a terminal, if qrencode is installed, also print it, without
-the special symbols, as a QR code first; the symbols are then printed in bold
-and in color, to be typed in by hand.
+special symbol. On a terminal, if qrencode is installed, also print it as a QR
+code first, all in lowercase and without the special symbols; the symbols are
+then printed in bold and in color, so that, after scanning, the uppercase word
+and the symbols can be typed in by hand.
 
   -I, --italian  use common Italian words (the default)
   -E, --english  use common English words, from the EFF list
@@ -297,9 +301,10 @@ type passphrase struct {
 	separator            string
 }
 
-// withoutSymbols returns the passphrase without its special symbols
-func (p passphrase) withoutSymbols() string {
-	return strings.Join(p.parts, p.separator)
+// plain returns the passphrase as it was before the uppercase word and the
+// special symbols: all in lowercase, without symbols
+func (p passphrase) plain() string {
+	return strings.ToLower(strings.Join(p.parts, p.separator))
 }
 
 // withSymbols returns the passphrase with its special symbols, each run of
@@ -483,11 +488,12 @@ func main() {
 	debug(fmt.Sprintf("Brute force (%.1f bits): %s years to crack @ %s guesses/s",
 		bits, formatYears(crackYears(bits)), rate))
 
-	// First a QR code of the passphrase without its special symbols, only on
-	// a terminal so that pipes get just the text; then the passphrase, with
-	// the symbols in bold and in color, to be typed in by hand after scanning
+	// First a QR code of the passphrase all in lowercase and without its
+	// special symbols, only on a terminal so that pipes get just the text;
+	// then the passphrase, with the symbols in bold and in color: after
+	// scanning, the uppercase word and the symbols are typed in by hand
 	if opts.qrcode && isatty.IsTerminal(os.Stdout.Fd()) {
-		printQRCode(p.withoutSymbols())
+		printQRCode(p.plain())
 	}
 	fmt.Println(p.withSymbols(fancySymbols))
 }

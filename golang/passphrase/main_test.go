@@ -200,13 +200,13 @@ func TestMakePassphrase(t *testing.T) {
 				t.Errorf("%q: %d symbol characters for %d symbols", p, symbols, opts.specials)
 			}
 
-			// Without the symbols, the same parts, trimmed
+			// Plain, the same parts, trimmed and in lowercase
 			trimmed := make([]string, len(parts))
 			for i, part := range parts {
-				trimmed[i] = strings.Trim(part, `!#$%&*+=?@^~_:'"()[]{}`)
+				trimmed[i] = strings.ToLower(strings.Trim(part, `!#$%&*+=?@^~_:'"()[]{}`))
 			}
-			if got, want := pp.withoutSymbols(), strings.Join(trimmed, opts.separator); got != want {
-				t.Errorf("%q: withoutSymbols() = %q, want %q", p, got, want)
+			if got, want := pp.plain(), strings.Join(trimmed, opts.separator); got != want {
+				t.Errorf("%q: plain() = %q, want %q", p, got, want)
 			}
 
 			// Styled, the symbols and nothing else
