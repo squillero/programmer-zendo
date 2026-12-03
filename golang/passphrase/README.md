@@ -15,7 +15,7 @@ The Italian words are the most frequent words in subtitles that are also in a di
 
 ```text
 casa 58,420 tavolo
-Scrivi casa fra parentesi quadre, poi metti un più (+) alla fine del numero
+Scrivi "casa" fra parentesi quadre, poi metti un più (+) alla fine del numero
 La parola "tavolo" è scritta in MAIUSCOLO
 ```
 

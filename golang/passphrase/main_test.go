@@ -253,16 +253,16 @@ func TestInstructions(t *testing.T) {
 	for lang, want := range map[string][]string{
 		"it": {
 			"casa 58,420 tavolo",
-			"Scrivi casa fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio di casa, " +
-				"poi metti un più (+) alla fine del numero, poi scrivi tavolo fra virgolette, " +
-				"poi scrivi il numero fra parentesi tonde",
+			`Scrivi "casa" fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio di "casa", ` +
+				`poi metti un più (+) alla fine del numero, poi scrivi "tavolo" fra virgolette, ` +
+				`poi scrivi il numero fra parentesi tonde`,
 			`La parola "tavolo" è scritta in MAIUSCOLO`,
 		},
 		"en": {
 			"casa 58,420 tavolo",
-			"Put casa in square brackets, then put an exclamation mark (!) at the start of casa, " +
-				"then put a plus sign (+) at the end of the number, then put tavolo in double quotes, " +
-				"then put the number in round brackets",
+			`Put "casa" in square brackets, then put an exclamation mark (!) at the start of "casa", ` +
+				`then put a plus sign (+) at the end of the number, then put "tavolo" in double quotes, ` +
+				`then put the number in round brackets`,
 			`The word "tavolo" is written in UPPERCASE`,
 		},
 	} {

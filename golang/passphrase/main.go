@@ -348,7 +348,7 @@ var explanations = map[string]struct {
 	singles, pairs                  map[string]string // with their article, if any
 }{
 	"it": {
-		upper:    `La parola "%s" è scritta in MAIUSCOLO`,
+		upper:    "La parola %s è scritta in MAIUSCOLO",
 		start:    "metti %s all'inizio %s",
 		end:      "metti %s alla fine %s",
 		around:   "scrivi %s fra %s",
@@ -367,7 +367,7 @@ var explanations = map[string]struct {
 		},
 	},
 	"en": {
-		upper:    `The word "%s" is written in UPPERCASE`,
+		upper:    "The word %s is written in UPPERCASE",
 		start:    "put %s at the start %s",
 		end:      "put %s at the end %s",
 		around:   "put %s in %s",
@@ -390,15 +390,15 @@ var explanations = map[string]struct {
 // instructions returns three lines, in lang, that together give the
 // passphrase: the passphrase all in lowercase and without symbols, where the
 // special symbols go, in the order they are to be added, and which word is in
-// uppercase. The words are named all in lowercase, as in the first line, and
-// the number as "the number".
+// uppercase. The words are named in quotes, all in lowercase as in the first
+// line, and the number as "the number".
 func (p passphrase) instructions(lang string) []string {
 	e := explanations[lang]
 	name := func(i int) string {
 		if i == p.number {
 			return e.number
 		}
-		return strings.ToLower(p.parts[i])
+		return `"` + strings.ToLower(p.parts[i]) + `"`
 	}
 	of := func(i int) string {
 		if i == p.number {
