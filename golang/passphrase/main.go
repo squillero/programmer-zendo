@@ -8,8 +8,8 @@
 // with a special symbol, which is printed in bold and in color on a terminal.
 // With -i, it also prints three lines, to be sent on separate channels (one
 // over the phone, say): the passphrase as it was before the uppercase word and
-// the special symbols, all in lowercase and without symbols; which word is in
-// uppercase; and where the symbols go, in Italian or in English, as the words.
+// the special symbols, all in lowercase and without symbols; where the symbols
+// go; and which word is in uppercase, in Italian or in English, as the words.
 // -q implies -i and, if qrencode is installed, also prints a QR code of the
 // first line right above it; after scanning, the uppercase word and the
 // symbols are typed in by hand.
@@ -144,8 +144,8 @@ special symbol, in bold and in color on a terminal.
   -v             print debug information, such as the wordlist used and the
                  strength of the passphrase, on stderr
   -i             also print three lines to send on separate channels: the
-                 passphrase all lowercase and without symbols, the uppercase
-                 word, and where the symbols go
+                 passphrase all lowercase and without symbols, where the
+                 symbols go, and the uppercase word
   -q             as -i, with a QR code (with qrencode) of the first line
   -h, --help     show this help
 `
@@ -348,7 +348,7 @@ var explanations = map[string]struct {
 	singles, pairs                  map[string]string // with their article, if any
 }{
 	"it": {
-		upper:    "La parola %s è scritta in MAIUSCOLO",
+		upper:    `La parola "%s" è scritta in MAIUSCOLO`,
 		start:    "metti %s all'inizio %s",
 		end:      "metti %s alla fine %s",
 		around:   "scrivi %s fra %s",
@@ -367,7 +367,7 @@ var explanations = map[string]struct {
 		},
 	},
 	"en": {
-		upper:    "The word %s is written in UPPERCASE",
+		upper:    `The word "%s" is written in UPPERCASE`,
 		start:    "put %s at the start %s",
 		end:      "put %s at the end %s",
 		around:   "put %s in %s",
@@ -388,9 +388,9 @@ var explanations = map[string]struct {
 }
 
 // instructions returns three lines, in lang, that together give the
-// passphrase: the passphrase all in lowercase and without symbols, which word
-// is in uppercase, and where the special symbols go, in the order they are to
-// be added. The words are named all in lowercase, as in the first line, and
+// passphrase: the passphrase all in lowercase and without symbols, where the
+// special symbols go, in the order they are to be added, and which word is in
+// uppercase. The words are named all in lowercase, as in the first line, and
 // the number as "the number".
 func (p passphrase) instructions(lang string) []string {
 	e := explanations[lang]
@@ -421,7 +421,7 @@ func (p passphrase) instructions(lang string) []string {
 	if symbols != "" {
 		symbols = strings.ToUpper(symbols[:1]) + symbols[1:]
 	}
-	return []string{p.plain(), fmt.Sprintf(e.upper, name(p.upper)), symbols}
+	return []string{p.plain(), symbols, fmt.Sprintf(e.upper, name(p.upper))}
 }
 
 // String returns the passphrase with its special symbols, as it is

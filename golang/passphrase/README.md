@@ -11,12 +11,12 @@ passphrase -q              # the same, with a QR code of the first line
 passphrase -h              # the help
 ```
 
-The Italian words are the most frequent words in subtitles that are also in a dictionary, without accents and 4 to 8 letters long, up to 20,000 (the sources give about 12,600); the English ones come from the [EFF large wordlist](https://www.eff.org/dice). The list is downloaded once and cached in `$TMPDIR/passphrase-<uid>/`; offline, the program falls back on `/usr/share/dict` or `aspell`. On a terminal, the special symbols are printed in bold and in color. With `-i`, three more lines follow, to be sent on separate channels (one over the phone, say): the passphrase all in lowercase and without symbols, which word is in uppercase, and where the symbols go, in Italian or in English as the words, e.g.
+The Italian words are the most frequent words in subtitles that are also in a dictionary, without accents and 4 to 8 letters long, up to 20,000 (the sources give about 12,600); the English ones come from the [EFF large wordlist](https://www.eff.org/dice). The list is downloaded once and cached in `$TMPDIR/passphrase-<uid>/`; offline, the program falls back on `/usr/share/dict` or `aspell`. On a terminal, the special symbols are printed in bold and in color. With `-i`, three more lines follow, to be sent on separate channels (one over the phone, say): the passphrase all in lowercase and without symbols, where the symbols go, and which word is in uppercase, in Italian or in English as the words, e.g.
 
 ```text
 casa 58,420 tavolo
-La parola tavolo è scritta in MAIUSCOLO
 Scrivi casa fra parentesi quadre, poi metti un più (+) alla fine del numero
+La parola "tavolo" è scritta in MAIUSCOLO
 ```
 
 `-q` implies `-i` and, if [qrencode](https://fukuchi.org/works/qrencode/) is installed, also prints a QR code of the first line right above it: after scanning, the uppercase word and the symbols are typed in by hand.

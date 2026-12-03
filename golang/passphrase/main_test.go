@@ -226,7 +226,7 @@ func TestMakePassphrase(t *testing.T) {
 				t.Errorf("%q: part %d, %q, is not the one in uppercase", p, pp.upper, pp.parts[pp.upper])
 			}
 			if lines := pp.instructions("en"); len(lines) != 3 || lines[0] != pp.plain() ||
-				!strings.Contains(lines[1], " "+strings.ToLower(pp.parts[pp.upper])+" ") {
+				!strings.Contains(lines[2], `"`+strings.ToLower(pp.parts[pp.upper])+`"`) {
 				t.Errorf("%q: instructions %q", p, lines)
 			}
 		}
@@ -253,17 +253,17 @@ func TestInstructions(t *testing.T) {
 	for lang, want := range map[string][]string{
 		"it": {
 			"casa 58,420 tavolo",
-			"La parola tavolo è scritta in MAIUSCOLO",
 			"Scrivi casa fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio di casa, " +
 				"poi metti un più (+) alla fine del numero, poi scrivi tavolo fra virgolette, " +
 				"poi scrivi il numero fra parentesi tonde",
+			`La parola "tavolo" è scritta in MAIUSCOLO`,
 		},
 		"en": {
 			"casa 58,420 tavolo",
-			"The word tavolo is written in UPPERCASE",
 			"Put casa in square brackets, then put an exclamation mark (!) at the start of casa, " +
 				"then put a plus sign (+) at the end of the number, then put tavolo in double quotes, " +
 				"then put the number in round brackets",
+			`The word "tavolo" is written in UPPERCASE`,
 		},
 	} {
 		if got := p.instructions(lang); !slices.Equal(got, want) {
