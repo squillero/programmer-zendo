@@ -25,22 +25,23 @@
 //	which word is in uppercase (1 of 3)                              1.6
 //	the 5-digit number (00000 to 99999)                             16.6
 //	the position of the number (1 of 4)                              2.0
-//	the symbol: 15 singles x 4 parts x 2 sides, or 4 pairs x 4 parts  7.1
-//	total                                                           68.2 bits
+//	the symbol: 14 singles x 4 parts x 2 sides, or 4 pairs x 4 parts  7.0
+//	total                                                           68.1 bits
 //
-// Commas and separators add nothing, since the options fix them. Every choice
-// is drawn with crypto/rand, the system CSPRNG, and rand.Int has no modulo
-// bias, so the bits are real. 68 bits is more than a random 10-character
+// Thousands separators and word separators add nothing, since the options fix
+// them. Every choice is drawn with crypto/rand, the system CSPRNG, and
+// rand.Int has no modulo bias, so the bits are real. 68 bits is more than a
+// random 10-character
 // password over the 94 printable ASCII characters (65.5 bits), but far easier
 // to remember. The Italian list keeps the most frequent words in subtitles
 // that are in a dictionary, up to 20000; the sources give 12621. --english
 // draws from the 7772 words of the EFF list instead: each word is worth 12.9
-// bits instead of 13.6, 66.1 bits in all.
+// bits instead of 13.6, 66.0 bits in all.
 //
 // Other settings, same assumptions (bits, Italian; English in brackets):
 //
-//	-n 2: 53.1 (51.7)    -n 4: 82.8 (80.0)    -n 5: 97.3 (93.8)    -n 6: 111.6 (107.4)
-//	-d 0: 49.1 (47.0)    -x: 75.2 (73.1)      -xx: 82.3 (80.2)
+//	-n 2: 53.0 (51.6)    -n 4: 82.7 (79.9)    -n 5: 97.2 (93.7)    -n 6: 111.5 (107.4)
+//	-d 0: 49.0 (46.9)    -x: 75.1 (73.0)      -xx: 82.1 (80.0)
 //
 // A word is worth 13.6 bits (12.9 in English), a digit 3.3, a symbol 6 to 7:
 // words are the cheapest bits to remember. -n 2 is weak.
@@ -112,8 +113,9 @@ const (
 	minWords  = 1000 // the smallest acceptable wordlist
 
 	// Special symbols: a single character, at the beginning or end of a part,
-	// or a pair of brackets or quotes around it
-	singles = "!#$%&*+=?@^~_:'"
+	// or a pair of brackets or quotes around it; only characters on both the
+	// standard Italian and US keyboards
+	singles = "!#$%&*+=?@^_:'"
 	pairs   = `""()[]{}`
 )
 
@@ -126,7 +128,7 @@ func usage() string {
 	return strings.ReplaceAll(usageText, "PROG", prog)
 }
 
-const usageText = `Usage: PROG [-v] [-q] [-i] [-I|-E] [-n WORDS] [-d DIGITS] [-,] [-s] [-x...]
+const usageText = `Usage: PROG [-v] [-q] [-i] [-I|-E] [-n WORDS] [-d DIGITS] [-,|-.] [-s] [-x...]
 
 Print a passphrase made of random common Italian (or English) words, one in
 uppercase, and a random number at a random position, separated by spaces, with a
@@ -135,9 +137,9 @@ special symbol, in bold and in color on a terminal.
   -I, --italian  use common Italian words (the default)
   -E, --english  use common English words, from the EFF list
   -n WORDS       number of words (default 3)
-  -d DIGITS      number of digits in the number, 0 for no number (default 5);
-                 longer numbers are grouped in thousands with "," (1,234,567)
-  -,             do not group the digits of the number with ","
+  -d DIGITS      number of digits in the number, 0 for no number (default 5)
+  -,             group the digits of the number in thousands with "," (1,234,567)
+  -.             group the digits of the number in thousands with "." (1.234.567)
   -s             separate with "-" instead of spaces
   -x             add more special symbols, default 1, repeat for more
                  (eg. -xx gives 3)
@@ -157,7 +159,7 @@ type options struct {
 	digits    int
 	separator string
 	specials  int
-	thousands bool
+	thousands string // the separator of the thousands in the number, if any
 	qrcode    bool
 	explain   bool
 	verbose   bool
@@ -176,10 +178,10 @@ func (e *usageError) Error() string { return e.msg }
 
 var digitsOnly = regexp.MustCompile(`^[0-9]+$`)
 
-// parseArgs parses the command line as getopts ':n:d:IE,sxvqih' would, after
+// parseArgs parses the command line as getopts ':n:d:IE,.sxvqih' would, after
 // taking out the long options
 func parseArgs(args []string) (options, error) {
-	opts := options{lang: "it", separator: " ", specials: 1, thousands: true}
+	opts := options{lang: "it", separator: " ", specials: 1}
 	numWords, numDigits := "3", "5"
 
 	// getopts knows no long options: they are taken out of the arguments first
@@ -234,8 +236,8 @@ options:
 				opts.lang = "it"
 			case 'E':
 				opts.lang = "en"
-			case ',':
-				opts.thousands = false
+			case ',', '.':
+				opts.thousands = string(c)
 			case 's':
 				opts.separator = "-"
 			case 'x':
@@ -344,42 +346,72 @@ func (p passphrase) withSymbols(style func(string) string) string {
 // explanations are the sentences of the instructions, in each language
 var explanations = map[string]struct {
 	upper, start, end, around, then string
-	of, number, ofNumber            string            // "of" a word, the number, "of" the number
+	the, ofThe, number, ofNumber    string            // before a word, "of" before a word, the number, "of" the number
+	word                            func(int) string  // the part at an index, as "second word"
 	singles, pairs                  map[string]string // with their article, if any
 }{
 	"it": {
-		upper:    "La parola %s è scritta in MAIUSCOLO",
+		upper:    "%s è scritta tutta in MAIUSCOLO",
 		start:    "metti %s all'inizio %s",
 		end:      "metti %s alla fine %s",
 		around:   "scrivi %s fra %s",
 		then:     ", poi ",
-		of:       "di %s",
+		the:      "la ",
+		ofThe:    "della ",
 		number:   "il numero",
 		ofNumber: "del numero",
+		word: func(i int) string {
+			ordinals := []string{"prima", "seconda", "terza", "quarta", "quinta",
+				"sesta", "settima", "ottava", "nona", "decima"}
+			if i < len(ordinals) {
+				return ordinals[i] + " parola"
+			}
+			return fmt.Sprintf("parola numero %d", i+1)
+		},
 		singles: map[string]string{
 			"!": "un punto esclamativo", "#": "un diesis", "$": "un dollaro", "%": "un percento",
 			"&": "una e commerciale", "*": "un asterisco", "+": "un più", "=": "un uguale",
 			"?": "un punto interrogativo", "@": "una chiocciola", "^": "un accento circonflesso",
-			"~": "una tilde", "_": "un trattino basso", ":": "i due punti", "'": "un apostrofo",
+			"_": "un trattino basso", ":": "i due punti", "'": "un apostrofo",
 		},
 		pairs: map[string]string{
 			`""`: "virgolette", "()": "parentesi tonde", "[]": "parentesi quadre", "{}": "parentesi graffe",
 		},
 	},
 	"en": {
-		upper:    "The word %s is written in UPPERCASE",
+		upper:    "%s is written all in UPPERCASE",
 		start:    "put %s at the start %s",
 		end:      "put %s at the end %s",
 		around:   "put %s in %s",
 		then:     ", then ",
-		of:       "of %s",
+		the:      "the ",
+		ofThe:    "of the ",
 		number:   "the number",
 		ofNumber: "of the number",
+		word: func(i int) string {
+			ordinals := []string{"first", "second", "third", "fourth", "fifth",
+				"sixth", "seventh", "eighth", "ninth", "tenth"}
+			if i < len(ordinals) {
+				return ordinals[i] + " word"
+			}
+			suffix := "th"
+			if n := i + 1; n%100 < 11 || n%100 > 13 {
+				switch n % 10 {
+				case 1:
+					suffix = "st"
+				case 2:
+					suffix = "nd"
+				case 3:
+					suffix = "rd"
+				}
+			}
+			return fmt.Sprintf("%d%s word", i+1, suffix)
+		},
 		singles: map[string]string{
 			"!": "an exclamation mark", "#": "a hash", "$": "a dollar sign", "%": "a percent sign",
 			"&": "an ampersand", "*": "an asterisk", "+": "a plus sign", "=": "an equals sign",
 			"?": "a question mark", "@": "an at sign", "^": "a caret",
-			"~": "a tilde", "_": "an underscore", ":": "a colon", "'": "an apostrophe",
+			"_": "an underscore", ":": "a colon", "'": "an apostrophe",
 		},
 		pairs: map[string]string{
 			`""`: "double quotes", "()": "round brackets", "[]": "square brackets", "{}": "curly brackets",
@@ -390,21 +422,21 @@ var explanations = map[string]struct {
 // instructions returns three lines, in lang, that together give the
 // passphrase: the passphrase all in lowercase and without symbols, where the
 // special symbols go, in the order they are to be added, and which word is in
-// uppercase. The words are named in quotes, all in lowercase as in the first
-// line, and the number as "the number".
+// uppercase. The words are named by their position among the words, the
+// number not counted, as in "the second word", and the number as "the number".
 func (p passphrase) instructions(lang string) []string {
 	e := explanations[lang]
 	name := func(i int) string {
 		if i == p.number {
 			return e.number
 		}
-		return `"` + strings.ToLower(p.parts[i]) + `"`
+		return e.the + e.word(p.wordIndex(i))
 	}
 	of := func(i int) string {
 		if i == p.number {
 			return e.ofNumber
 		}
-		return fmt.Sprintf(e.of, name(i))
+		return e.ofThe + e.word(p.wordIndex(i))
 	}
 	steps := make([]string, len(p.symbols))
 	for k, s := range p.symbols {
@@ -417,11 +449,23 @@ func (p passphrase) instructions(lang string) []string {
 			steps[k] = fmt.Sprintf(e.start, e.singles[s.text]+" ("+s.text+")", of(s.part))
 		}
 	}
-	symbols := strings.Join(steps, e.then)
-	if symbols != "" {
-		symbols = strings.ToUpper(symbols[:1]) + symbols[1:]
+	return []string{p.plain(), capitalize(strings.Join(steps, e.then)), capitalize(fmt.Sprintf(e.upper, name(p.upper)))}
+}
+
+// wordIndex returns the index of part i among the words, the number not counted
+func (p passphrase) wordIndex(i int) int {
+	if p.number >= 0 && i > p.number {
+		return i - 1
 	}
-	return []string{p.plain(), symbols, fmt.Sprintf(e.upper, name(p.upper))}
+	return i
+}
+
+// capitalize returns s with its first letter, if ASCII, in uppercase
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // String returns the passphrase with its special symbols, as it is
@@ -453,8 +497,8 @@ func makePassphrase(dict []string, opts options) passphrase {
 			number.WriteByte(byte('0' + randBelow(10)))
 		}
 		n := number.String()
-		if opts.thousands {
-			n = groupThousands(n)
+		if opts.thousands != "" {
+			n = groupThousands(n, opts.thousands)
 		}
 		pos := randBelow(opts.words + 1)
 		parts = append(append(append([]string{}, picked[:pos]...), n), picked[pos:]...)
@@ -528,11 +572,11 @@ func formatYears(log10Years float64) string {
 	return fmt.Sprintf("%.1fe%.0f", math.Pow(10, log10Years-exp), exp)
 }
 
-// groupThousands groups the digits of number in threes from the right, with ","
-func groupThousands(number string) string {
+// groupThousands groups the digits of number in threes from the right, with sep
+func groupThousands(number, sep string) string {
 	grouped := ""
 	for len(number) > 3 {
-		grouped = "," + number[len(number)-3:] + grouped
+		grouped = sep + number[len(number)-3:] + grouped
 		number = number[:len(number)-3]
 	}
 	return number + grouped
@@ -587,7 +631,7 @@ func main() {
 		bits, formatYears(crackYears(bits)), rate))
 
 	// The passphrase, with the symbols in bold and in color on a terminal;
-	// then, with -i, the lines to send apart, and, with -q, right above the
+	// then, with -i, the lines to send apart, one blank line between them, and, with -q, right above the
 	// first one, all in lowercase and without symbols, its QR code: after
 	// scanning, the uppercase word and the symbols are typed in by hand
 	fmt.Println(p.withSymbols(fancySymbols))
@@ -596,7 +640,10 @@ func main() {
 		if opts.qrcode {
 			printQRCode(p.plain())
 		}
-		for _, line := range p.instructions(opts.lang) {
+		for k, line := range p.instructions(opts.lang) {
+			if k > 0 {
+				fmt.Println()
+			}
 			fmt.Println(line)
 		}
 	}

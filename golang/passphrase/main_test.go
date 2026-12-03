@@ -16,7 +16,7 @@ import (
 )
 
 func TestParseArgs(t *testing.T) {
-	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1, thousands: true}
+	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1}
 	tests := []struct {
 		args []string
 		want func(o *options)
@@ -34,8 +34,10 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"-n08"}, func(o *options) { o.words = 8 }},
 		{[]string{"-d", "0"}, func(o *options) { o.digits = 0 }},
 		{[]string{"-sxxq,v"}, func(o *options) {
-			o.separator, o.specials, o.qrcode, o.explain, o.thousands, o.verbose = "-", 3, true, true, false, true
+			o.separator, o.specials, o.qrcode, o.explain, o.thousands, o.verbose = "-", 3, true, true, ",", true
 		}},
+		{[]string{"-.", "-,"}, func(o *options) { o.thousands = "," }},
+		{[]string{"-,."}, func(o *options) { o.thousands = "." }},
 		{[]string{"-n", "--english", "3"}, func(o *options) { o.lang, o.words = "en", 3 }},
 		{[]string{"-x", "--"}, func(o *options) { o.specials = 2 }},
 	}
@@ -90,9 +92,12 @@ func TestGroupThousands(t *testing.T) {
 	for in, want := range map[string]string{
 		"": "", "1": "1", "123": "123", "1234": "1,234", "123456": "123,456", "0001234567": "0,001,234,567",
 	} {
-		if got := groupThousands(in); got != want {
-			t.Errorf("groupThousands(%q) = %q, want %q", in, got, want)
+		if got := groupThousands(in, ","); got != want {
+			t.Errorf("groupThousands(%q, \",\") = %q, want %q", in, got, want)
 		}
+	}
+	if got := groupThousands("1234567", "."); got != "1.234.567" {
+		t.Errorf("groupThousands(\"1234567\", \".\") = %q", got)
 	}
 }
 
@@ -102,14 +107,14 @@ func TestStrength(t *testing.T) {
 		opts         options
 		italian, eff float64 // 12621 and 7772 words
 	}{
-		{options{words: 3, digits: 5, specials: 1}, 68.2, 66.1},
-		{options{words: 2, digits: 5, specials: 1}, 53.1, 51.7},
-		{options{words: 4, digits: 5, specials: 1}, 82.8, 80.0},
-		{options{words: 5, digits: 5, specials: 1}, 97.3, 93.8},
-		{options{words: 6, digits: 5, specials: 1}, 111.6, 107.4},
-		{options{words: 3, digits: 0, specials: 1}, 49.1, 47.0},
-		{options{words: 3, digits: 5, specials: 2}, 75.2, 73.1},
-		{options{words: 3, digits: 5, specials: 3}, 82.3, 80.2},
+		{options{words: 3, digits: 5, specials: 1}, 68.1, 66.0},
+		{options{words: 2, digits: 5, specials: 1}, 53.0, 51.6},
+		{options{words: 4, digits: 5, specials: 1}, 82.7, 79.9},
+		{options{words: 5, digits: 5, specials: 1}, 97.2, 93.7},
+		{options{words: 6, digits: 5, specials: 1}, 111.5, 107.4},
+		{options{words: 3, digits: 0, specials: 1}, 49.0, 46.9},
+		{options{words: 3, digits: 5, specials: 2}, 75.1, 73.0},
+		{options{words: 3, digits: 5, specials: 3}, 82.1, 80.0},
 	}
 	for _, tt := range tests {
 		for _, c := range []struct {
@@ -125,7 +130,7 @@ func TestStrength(t *testing.T) {
 
 func TestBruteForceStrength(t *testing.T) {
 	for passphrase, length := range map[string]int{
-		"": 0, "abc": 3, "abc DEF": 7, "snowbound &smasher 86,053 ECONOMIC": 34,
+		"": 0, "abc": 3, "abc DEF": 7, "snowbound &smasher 86053 ECONOMIC": 33,
 	} {
 		want := float64(length) * math.Log2(95)
 		if got := bruteForceStrength(passphrase); math.Abs(got-want) > 1e-9 {
@@ -154,11 +159,12 @@ func TestMakePassphrase(t *testing.T) {
 	}
 	plainWord := regexp.MustCompile(`^w\d{3}x$`)
 	upperWord := regexp.MustCompile(`^W\d{3}X$`)
-	number := regexp.MustCompile(`^\d{1,3}(,\d{3})*$|^\d+$`)
+	number := regexp.MustCompile(`^\d{1,3}([,.]\d{3})*$|^\d+$`)
 	for _, opts := range []options{
-		{words: 4, digits: 5, separator: " ", specials: 1, thousands: true},
+		{words: 4, digits: 5, separator: " ", specials: 1},
+		{words: 3, digits: 5, separator: " ", specials: 1, thousands: ","},
 		{words: 1, digits: 0, separator: "-", specials: 3},
-		{words: 6, digits: 7, separator: "-", specials: 2},
+		{words: 6, digits: 7, separator: "-", specials: 2, thousands: "."},
 	} {
 		for range 100 {
 			pp := makePassphrase(dict, opts)
@@ -175,7 +181,7 @@ func TestMakePassphrase(t *testing.T) {
 			seen := map[string]bool{}
 			for _, part := range parts {
 				symbols += len(part)
-				core := strings.Trim(part, `!#$%&*+=?@^~_:'"()[]{}`)
+				core := strings.Trim(part, `!#$%&*+=?@^_:'"()[]{}`)
 				symbols -= len(core)
 				switch {
 				case upperWord.MatchString(core):
@@ -183,8 +189,10 @@ func TestMakePassphrase(t *testing.T) {
 				case plainWord.MatchString(core):
 				case number.MatchString(core):
 					numbers++
-					if digits := strings.ReplaceAll(core, ",", ""); len(digits) != opts.digits ||
-						opts.thousands != strings.Contains(core, ",") && opts.digits > 3 {
+					grouped := strings.ContainsAny(core, ",.")
+					if digits := strings.NewReplacer(",", "", ".", "").Replace(core); len(digits) != opts.digits ||
+						grouped != (opts.thousands != "" && opts.digits > 3) ||
+						grouped && !strings.Contains(core, opts.thousands) {
 						t.Errorf("%q: bad number %q", p, core)
 					}
 				default:
@@ -206,7 +214,7 @@ func TestMakePassphrase(t *testing.T) {
 			// Plain, the same parts, trimmed and in lowercase
 			trimmed := make([]string, len(parts))
 			for i, part := range parts {
-				trimmed[i] = strings.ToLower(strings.Trim(part, `!#$%&*+=?@^~_:'"()[]{}`))
+				trimmed[i] = strings.ToLower(strings.Trim(part, `!#$%&*+=?@^_:'"()[]{}`))
 			}
 			if got, want := pp.plain(), strings.Join(trimmed, opts.separator); got != want {
 				t.Errorf("%q: plain() = %q, want %q", p, got, want)
@@ -226,7 +234,7 @@ func TestMakePassphrase(t *testing.T) {
 				t.Errorf("%q: part %d, %q, is not the one in uppercase", p, pp.upper, pp.parts[pp.upper])
 			}
 			if lines := pp.instructions("en"); len(lines) != 3 || lines[0] != pp.plain() ||
-				!strings.Contains(lines[2], `"`+strings.ToLower(pp.parts[pp.upper])+`"`) {
+				!strings.HasPrefix(lines[2], "The "+explanations["en"].word(pp.wordIndex(pp.upper))+" ") {
 				t.Errorf("%q: instructions %q", p, lines)
 			}
 		}
@@ -235,7 +243,7 @@ func TestMakePassphrase(t *testing.T) {
 
 func TestInstructions(t *testing.T) {
 	p := passphrase{
-		parts:  []string{"casa", "58,420", "TAVOLO"},
+		parts:  []string{"casa", "58420", "TAVOLO"},
 		upper:  2,
 		number: 1,
 		symbols: []symbol{
@@ -247,27 +255,41 @@ func TestInstructions(t *testing.T) {
 		},
 		separator: " ",
 	}
-	if got, want := p.String(), `![casa] (58,420+) "TAVOLO"`; got != want {
+	if got, want := p.String(), `![casa] (58420+) "TAVOLO"`; got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
 	for lang, want := range map[string][]string{
 		"it": {
-			"casa 58,420 tavolo",
-			`Scrivi "casa" fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio di "casa", ` +
-				`poi metti un più (+) alla fine del numero, poi scrivi "tavolo" fra virgolette, ` +
-				`poi scrivi il numero fra parentesi tonde`,
-			`La parola "tavolo" è scritta in MAIUSCOLO`,
+			"casa 58420 tavolo",
+			"Scrivi la prima parola fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio della prima parola, " +
+				"poi metti un più (+) alla fine del numero, poi scrivi la seconda parola fra virgolette, " +
+				"poi scrivi il numero fra parentesi tonde",
+			"La seconda parola è scritta tutta in MAIUSCOLO",
 		},
 		"en": {
-			"casa 58,420 tavolo",
-			`Put "casa" in square brackets, then put an exclamation mark (!) at the start of "casa", ` +
-				`then put a plus sign (+) at the end of the number, then put "tavolo" in double quotes, ` +
-				`then put the number in round brackets`,
-			`The word "tavolo" is written in UPPERCASE`,
+			"casa 58420 tavolo",
+			"Put the first word in square brackets, then put an exclamation mark (!) at the start of the first word, " +
+				"then put a plus sign (+) at the end of the number, then put the second word in double quotes, " +
+				"then put the number in round brackets",
+			"The second word is written all in UPPERCASE",
 		},
 	} {
 		if got := p.instructions(lang); !slices.Equal(got, want) {
 			t.Errorf("instructions(%q) = %q, want %q", lang, got, want)
+		}
+	}
+}
+
+func TestOrdinals(t *testing.T) {
+	for lang, want := range map[string]map[int]string{
+		"it": {0: "prima parola", 3: "quarta parola", 9: "decima parola", 10: "parola numero 11", 100: "parola numero 101"},
+		"en": {0: "first word", 3: "fourth word", 9: "tenth word", 10: "11th word", 11: "12th word", 12: "13th word",
+			20: "21st word", 21: "22nd word", 22: "23rd word", 100: "101st word", 110: "111th word"},
+	} {
+		for i, w := range want {
+			if got := explanations[lang].word(i); got != w {
+				t.Errorf("%s: word(%d) = %q, want %q", lang, i, got, w)
+			}
 		}
 	}
 }
