@@ -38,10 +38,26 @@ func setupFancy() {
 	fancyProfile = p
 }
 
-// The symbols of the dot printers, as in the shell version: a plain * on the
-// Linux text console and on VT terminals, which lack the glyphs
+// The symbols of the dot printers, as in the shell version: a plain * on
+// legacy terminals, which lack the glyphs
 var dotSymbols = map[string]string{
 	"error": "✖", "warning": "▲", "success": "✔", "info": "●", "note": "◆", "debug": "Ж",
+}
+
+// legacyTerm tells whether term is a legacy terminal, as in the shell version:
+// the Linux text console, DEC VT*, dumb, the old FreeBSD console cons25, Sun
+// and ANSI.SYS
+func legacyTerm(term string) bool {
+	switch term {
+	case "linux", "dumb":
+		return true
+	}
+	for _, prefix := range []string{"vt", "cons25", "sun", "ansi"} {
+		if strings.HasPrefix(term, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // dot prints msg to stderr after the symbol of the given level, in color
@@ -50,7 +66,7 @@ func dot(level string, color termenv.Color, msg string) {
 		msg = "Mu"
 	}
 	symbol := dotSymbols[level]
-	if term := os.Getenv("TERM"); term == "linux" || strings.HasPrefix(term, "vt") {
+	if legacyTerm(os.Getenv("TERM")) {
 		symbol = "*"
 	}
 	if color != nil {
