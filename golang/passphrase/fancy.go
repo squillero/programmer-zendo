@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/muesli/termenv"
 )
@@ -50,21 +51,30 @@ func setupFancy() {
 	fancyProfile = p
 }
 
-// dot prints msg to stderr after a star of the given color
-func dot(color termenv.Color, msg string) {
+// The symbols of the dot printers, as in the shell version: a plain * on the
+// Linux text console and on VT terminals, which lack the glyphs
+var dotSymbols = map[string]string{
+	"error": "✖", "warning": "▲", "success": "✔", "info": "●", "note": "◆", "debug": "Ж",
+}
+
+// dot prints msg to stderr after the symbol of the given level, in color
+func dot(level string, color termenv.Color, msg string) {
 	if msg == "" {
 		msg = "Mu"
 	}
-	star := "*"
-	if color != nil {
-		star = fancyProfile.String(star).Foreground(color).String()
+	symbol := dotSymbols[level]
+	if term := os.Getenv("TERM"); term == "linux" || strings.HasPrefix(term, "vt") {
+		symbol = "*"
 	}
-	fmt.Fprintln(os.Stderr, star+" "+msg)
+	if color != nil {
+		symbol = fancyProfile.String(symbol).Foreground(color).String()
+	}
+	fmt.Fprintln(os.Stderr, symbol+" "+msg)
 }
 
-func dotError(msg string)   { dot(fancyError, msg) }
-func dotWarning(msg string) { dot(fancyWarning, msg) }
-func dotInfo(msg string)    { dot(fancyInfo, msg) }
+func dotError(msg string)   { dot("error", fancyError, msg) }
+func dotWarning(msg string) { dot("warning", fancyWarning, msg) }
+func dotInfo(msg string)    { dot("info", fancyInfo, msg) }
 
 // fancySymbols returns the special symbols s in bold and in color, on a
 // terminal, or as they are
