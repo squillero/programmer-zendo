@@ -1,0 +1,530 @@
+#!/usr/bin/env bash
+# Author: Giovanni Squillero <giovanni.squillero@polito.it>
+# Copyright © 2026 Giovanni Squillero / Politecnico di Torino
+# https://github.com/squillero/programmer-zendo
+# Free under certain conditions — see the license for details.
+
+# Print a passphrase: random common Italian (or English) words, one in
+# uppercase, and a number at a random position, separated by spaces, with a
+# special symbol, which is printed in bold and in color on a terminal. With
+# -q, it also prints a QR code (if qrencode is installed) of the passphrase as
+# it was before the uppercase word and the special symbols, and that line, all
+# in lowercase and without symbols, right below it; after scanning, the
+# uppercase word and the symbols are typed in by hand. The instructions of the
+# Go version (-i) are not implemented here
+
+# SECURITY EVALUATION (defaults: Italian, 3 words, 5 digits, 1 symbol)
+#
+# If the attacker knows everything (this script, the options, the wordlist),
+# only the random choices count; the method is never the secret (Kerckhoffs):
+#   3 distinct words out of 12621 (the Italian list)                40.9 bits
+#   which word is in uppercase (1 of 3)                              1.6
+#   the 5-digit number (00000 to 99999)                             16.6
+#   the position of the number (1 of 4)                              2.0
+#   the symbol: 14 singles x 4 parts x 2 sides, or 4 pairs x 4 parts  7.0
+#   total                                                           68.1 bits
+# Thousands separators and word separators add nothing, since the options fix
+# them. /dev/urandom is a CSPRNG and the modulo bias of a 32-bit draw is below 3e-6, so the bits
+# are real. 68 bits is more than a random 10-character password over the 94
+# printable ASCII characters (65.5 bits), but far easier to remember. The
+# Italian list keeps the most frequent words in subtitles that are in a
+# dictionary, up to 20000; the sources give 12621. --english draws from the
+# 7772 words of the EFF list instead: each word is worth 12.9 bits instead of
+# 13.6, 66.0 bits in all.
+#
+# Other settings, same assumptions (bits, Italian; English in brackets):
+#   -n 2: 53.0 (51.6)    -n 4: 82.7 (79.9)    -n 5: 97.2 (93.7)    -n 6: 111.5 (107.4)
+#   -d 0: 49.0 (46.9)    -x: 75.1 (73.0)      -xx: 82.1 (80.0)
+# A word is worth 13.6 bits (12.9 in English), a digit 3.3, a symbol 6 to 7:
+# words are the cheapest bits to remember. -n 2 is weak. With -v, the script
+# prints the bits of the passphrase it made and the average time to crack it.
+#
+# Average time to crack (2^67 guesses for 68 bits, 2^82 for 83):
+#   online, rate-limited login (< 100 guesses/s): never, at any setting
+#   offline, slow hash (bcrypt, scrypt, Argon2; ~1e4 guesses/s per GPU):
+#     68 bits, ~5e8 GPU-years: safe
+#     83 bits (-n 4), ~1e13 GPU-years: safe
+#   offline, fast hash (MD5, SHA-1, NTLM; ~1e11 guesses/s per GPU):
+#     68 bits, ~50 GPU-years, ie. ~19 days on 1000 GPUs: NOT safe
+#     83 bits (-n 4), ~1e6 GPU-years, ie. ~1400 years on 1000 GPUs: safe
+# So the defaults are fine for web accounts (one passphrase per site) and for
+# secrets behind a slow hash. For secrets that can be attacked offline with a
+# fast hash or a weak KDF (password-manager master password, disk or archive
+# encryption, SSH or GPG key passphrase), use -n 4. For secrets that must last
+# decades against well-funded attackers, use -n 5.
+#
+# If the attacker does not know this script was used, the passphrase is at
+# least as strong, and in practice stronger: brute force over ~30 characters
+# and dictionary attacks with mangling rules cannot reach it, and a pattern
+# attack must also guess the wordlist, the number of words and digits, commas,
+# separator and symbols. Do not count on it, though: wordlist passphrases are
+# a known pattern, and the 68 bits above are the real guarantee.
+#
+# Weaknesses and caveats:
+# - The downloaded lists are trusted. Whoever controls a download (eff.org,
+#   GitHub, the owners of the Italian repos, a TLS-intercepting proxy) can
+#   serve 1000 distinct words padded to 7000 lines, cutting the words from
+#   40.9 to 29.9 bits. Checking the SHA-256 of the lists would close this. The
+#   cache is safe: only its owner can write it.
+# - The fallbacks change the numbers: /usr/share/dict on macOS has ~75k words
+#   (+10 bits in English, but obscure words), aspell ~41k in English and ~25k
+#   in Italian (+7 and +3), any list at least 1000 words (down to -11).
+# - Rerolling until you like the result costs up to log2(rerolls) bits
+#   (10 rerolls: 3.3 bits).
+# - The passphrase is printed on the terminal and stays in its scrollback and
+#   in tmux/byobu history until cleared. So does the QR code, which anyone (or
+#   any camera) seeing the screen can scan.
+# The words are picked from a bash array, in memory, so nothing about them
+# shows in the process list; qrencode reads the passphrase from stdin, not
+# from its command line.
+#
+# It behaves exactly like the Go version in golang/passphrase: same options,
+# defaults, messages, output and cache.
+
+#=[ PRETTY PRINTERS ]=========================================================
+# A symbol in the level's color, then the message. Colors only when stdout is a
+# terminal and NO_COLOR is unset; a plain * on legacy terminals, which lack the
+# glyphs (the Linux text console, DEC VT*, dumb, cons25, Sun and ANSI.SYS)
+
+_setup_fancy() {
+    local tput colors
+    DOT_ERROR='✖' DOT_WARNING='▲' DOT_INFO='●'
+    case "${TERM:-}" in
+        linux|vt*|dumb|cons25*|sun*|ansi*) DOT_ERROR='*' DOT_WARNING='*' DOT_INFO='*' ;;
+    esac
+    FANCY_NORMAL='' FANCY_ERROR='' FANCY_WARNING='' FANCY_INFO='' FANCY_VIOLET='' FANCY_PINK=''
+    tput=$(command -v tput) || return 0
+    colors=$("$tput" colors 2>/dev/null || echo 0)
+    if [[ -n ${NO_COLOR:-} || ! -t 1 || -z ${TERM:-} || ${TERM:-} == dumb ]]; then
+        return 0
+    fi
+    FANCY_NORMAL=$("$tput" sgr0)
+    if (( colors >= 256 )); then
+        FANCY_ERROR=$("$tput" setaf 203)
+        FANCY_WARNING=$("$tput" setaf 220)
+        FANCY_INFO=$("$tput" setaf 111)
+        FANCY_VIOLET=$("$tput" setaf 183)
+        FANCY_PINK=$("$tput" setaf 213)
+    else
+        FANCY_ERROR=$("$tput" setaf 1)
+        FANCY_WARNING=$("$tput" setaf 3)
+        FANCY_INFO=$("$tput" setaf 4)
+        FANCY_VIOLET=$("$tput" setaf 5)
+    fi
+}
+_setup_fancy
+
+dot_error() {
+    local msg="$*"
+    echo "${FANCY_ERROR}${DOT_ERROR}${FANCY_NORMAL} ${msg:-Mu}"
+}
+
+dot_warning() {
+    local msg="$*"
+    echo "${FANCY_WARNING}${DOT_WARNING}${FANCY_NORMAL} ${msg:-Mu}"
+}
+
+dot_info() {
+    local msg="$*"
+    echo "${FANCY_INFO}${DOT_INFO}${FANCY_NORMAL} ${msg:-Mu}"
+}
+
+# Check if a command is available
+is_available() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+usage() {
+    cat <<EOF
+Usage: ${0##*/} [-v] [-q] [-i] [-I|-E] [-n WORDS] [-d DIGITS] [-,|-.] [-s] [-x...]
+
+Print a passphrase made of random common Italian (or English) words, one in
+uppercase, and a random number at a random position, separated by spaces, with a
+special symbol, in bold and in color on a terminal.
+
+  -I, --italian  use common Italian words (the default)
+  -E, --english  use common English words, from the EFF list
+  -n WORDS       number of words (default 3)
+  -d DIGITS      number of digits in the number, 0 for no number (default 5)
+  -,             group the digits of the number in thousands with "," (1,234,567)
+  -.             group the digits of the number in thousands with "." (1.234.567)
+  -s             separate with "-" instead of spaces
+  -x             add more special symbols, default 1, repeat for more
+                 (eg. -xx gives 3)
+  -v             print debug information, such as the wordlist used and the
+                 strength of the passphrase, on stderr
+  -i             not implemented in the Bash version: see the Go version
+  -q             also print a QR code (with qrencode) of the passphrase all
+                 lowercase and without symbols, and that line below it
+  -h, --help     show this help
+EOF
+}
+
+num_words=3
+num_digits=5
+separator=' '
+num_specials=1
+verbose=
+qrcode=
+explain=
+thousands=
+lang=it
+# getopts knows no long options: take them out of the arguments first
+args=()
+for arg in "$@"; do
+    case $arg in
+    --italian) lang=it ;;
+    --english) lang=en ;;
+    --help)
+        usage
+        exit 0
+        ;;
+    --?*)
+        dot_error "Unknown option $arg" >&2
+        usage >&2
+        exit 2
+        ;;
+    *) args+=("$arg") ;;
+    esac
+done
+set -- ${args[@]+"${args[@]}"}
+while getopts ':n:d:IE,.sxvqih' opt; do
+    case $opt in
+    n) num_words=$OPTARG ;;
+    d) num_digits=$OPTARG ;;
+    I) lang=it ;;
+    E) lang=en ;;
+    ,) thousands=, ;;
+    .) thousands=. ;;
+    s) separator=- ;;
+    x) ((num_specials++)) ;;
+    v) verbose=1 ;;
+    q) qrcode=1 ;;
+    i) explain=1 ;;
+    h)
+        usage
+        exit 0
+        ;;
+    :)
+        dot_error "Option -$OPTARG needs a value" >&2
+        usage >&2
+        exit 2
+        ;;
+    *)
+        dot_error "Unknown option -$OPTARG" >&2
+        usage >&2
+        exit 2
+        ;;
+    esac
+done
+shift $((OPTIND - 1))
+if (($# > 0)); then
+    dot_error "Unexpected argument: $1" >&2
+    usage >&2
+    exit 2
+fi
+# 10# reads the values as decimal even with leading zeros (08 is not octal)
+[[ $num_words =~ ^[0-9]+$ ]] && num_words=$((10#$num_words))
+[[ $num_digits =~ ^[0-9]+$ ]] && num_digits=$((10#$num_digits))
+if ! [[ $num_words =~ ^[0-9]+$ ]] || ((num_words < 1 || num_words > 100)); then
+    dot_error "The number of words (-n) must be between 1 and 100" >&2
+    exit 2
+fi
+if ! [[ $num_digits =~ ^[0-9]+$ ]] || ((num_digits > 100)); then
+    dot_error "The number of digits (-d) must be between 0 and 100" >&2
+    exit 2
+fi
+if [[ -n $explain ]]; then
+    dot_warning "Instructions (-i) are not implemented in the Bash version, see the Go version" >&2
+fi
+
+# Print $* on stderr with -v
+debug() {
+    [[ -z $verbose ]] || dot_info "$*" >&2
+}
+
+# Average years to guess a passphrase of $1 bits at GUESS_RATE, searching half
+# of the space, in scientific notation when very small or large
+crack_years() {
+    awk -v bits="$1" -v rate="$GUESS_RATE" 'BEGIN {
+        y = (bits - 1) * log(2) / log(10) - log(rate * 365.25 * 24 * 3600) / log(10)
+        if (y >= -3 && y < 6) { printf "%.3g", 10 ^ y; exit }
+        e = int(y); if (e > y) e--
+        printf "%.1fe%.0f", 10 ^ (y - e), e
+    }'
+}
+
+# Uniform random integer in [0, $1), from /dev/urandom (not $RANDOM, only 15 bits)
+rand_below() {
+    local r
+    r=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+    echo $((r % $1))
+}
+
+EFF_URL=https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
+# Italian: the most frequent words in subtitles, kept only if they are in a
+# dictionary without proper nouns (which drops names and English words)
+IT_FREQ_URL=https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/it/it_50k.txt
+IT_DICT_URL=https://raw.githubusercontent.com/napolux/paroleitaliane/master/paroleitaliane/60000_parole_italiane.txt
+IT_LIST_SIZE=20000 # a cap on the most common Italian words kept; the sources give fewer
+GUESS_RATE=1e10    # guesses per second assumed for the time to crack, with -v
+
+# The downloaded list is cached in a private directory under the temporary
+# directory, which the system may wipe at any time (then it is downloaded again)
+CACHE_DIR="${TMPDIR:-/tmp}"
+CACHE_DIR="${CACHE_DIR%/}/passphrase-$(id -u)"
+case $lang in
+en)
+    CACHE_FILE="${CACHE_DIR}/eff_large_wordlist.txt"
+    LOCAL_DICTS=(/usr/share/dict/words /usr/share/dict/american-english /usr/share/dict/british-english
+        /usr/dict/words /usr/local/share/dict/words)
+    ;;
+it)
+    CACHE_FILE="${CACHE_DIR}/it_common_words.txt"
+    LOCAL_DICTS=(/usr/share/dict/italian /usr/local/share/dict/italian)
+    ;;
+esac
+
+# Succeed if $1 (one word per line) looks like a full downloaded list, which
+# has 7772 (English) or ~12600 (Italian) entries
+is_full_list() {
+    (($(printf '%s\n' "$1" | grep -c .) >= 7000))
+}
+
+# Print the content of URL $1 on stdout; fail if it cannot be downloaded
+download() {
+    if is_available curl; then
+        curl -fsSL --max-time 5 "$1" 2>/dev/null
+    elif is_available wget; then
+        wget -qO- --timeout=5 "$1" 2>/dev/null
+    else
+        return 1
+    fi
+}
+
+# Succeed if the cache directory is a real directory owned by the current user,
+# so that, in a shared /tmp, no one else can plant or read the list
+is_cache_dir_safe() {
+    [[ -d $CACHE_DIR && ! -L $CACHE_DIR && -O $CACHE_DIR ]]
+}
+
+# Print the cached wordlist, one word per line; fail if it is missing or looks wrong
+cached_words() {
+    local list
+    is_cache_dir_safe && [[ -f $CACHE_FILE && ! -L $CACHE_FILE && -O $CACHE_FILE ]] || return 1
+    list=$(LC_ALL=C grep -E '^[a-z]+$' "$CACHE_FILE") || return 1
+    is_full_list "$list" || return 1
+    printf '%s\n' "$list"
+}
+
+# Save $1 in the cache, atomically; failures are ignored, the cache is only a shortcut
+cache_words() {
+    local tmp
+    mkdir -m 700 "$CACHE_DIR" 2>/dev/null
+    is_cache_dir_safe || return 0
+    tmp=$(mktemp "${CACHE_DIR}/words.XXXXXX") || return 0
+    if printf '%s\n' "$1" >"$tmp" && mv -f "$tmp" "$CACHE_FILE"; then
+        debug "Cached the list in $CACHE_FILE"
+    else
+        rm -f "$tmp"
+    fi
+}
+
+# Print the English EFF wordlist, downloaded from EFF_URL, one word per line;
+# fail if the download fails or the list looks wrong
+fetch_en_words() {
+    local list
+    list=$(download "$EFF_URL") || return 1
+    list=$(printf '%s\n' "$list" | tr -d '\r' | awk -F'\t' '$1 ~ /^[1-6]{5}$/ {print $2}' | LC_ALL=C grep -E '^[a-z]+$')
+    is_full_list "$list" || return 1
+    debug "Downloaded $EFF_URL"
+    printf '%s\n' "$list"
+}
+
+# Turn the first field of each line of stdin into plain letters: lowercase,
+# with the accents taken off (è becomes e) and anything but a to z dropped (l'
+# becomes l). Without perl, accented words are left as they are, and the
+# filters drop them
+plain_letters() {
+    if is_available perl; then
+        tr -d '\r' | awk '{print $1}' |
+            perl -CSD -MUnicode::Normalize -ne 'print lc NFD $_' 2>/dev/null | LC_ALL=C tr -cd 'a-z\n'
+    else
+        tr -d '\r' | awk '{print $1}' | LC_ALL=C tr '[:upper:]' '[:lower:]'
+    fi
+}
+
+# Print the most frequent distinct Italian words of 4 to 8 letters, up to
+# IT_LIST_SIZE, from IT_FREQ_URL, that are also in IT_DICT_URL, both turned into
+# plain letters, one per line; fail if a download fails or the list looks wrong
+fetch_it_words() {
+    local freq dict list
+    freq=$(download "$IT_FREQ_URL") || return 1
+    dict=$(download "$IT_DICT_URL") || return 1
+    # An elided word, such as dall', is dropped, not cut down to dall
+    list=$(printf '%s\n' "$freq" | tr -d '\r' | LC_ALL=C grep -v -E "^[[:space:]]*[^[:space:]]*('|’)([[:space:]]|\$)" |
+        plain_letters | LC_ALL=C grep -E '^[a-z]{4,8}$' |
+        awk 'NR == FNR {ok[$1] = 1; next} ok[$1] && !seen[$1]++' <(printf '%s\n' "$dict" | plain_letters) - |
+        head -n "$IT_LIST_SIZE")
+    is_full_list "$list" || return 1
+    debug "Downloaded $IT_FREQ_URL and $IT_DICT_URL"
+    printf '%s\n' "$list"
+}
+
+# Print the candidate words, one per line: a list of common words, cached or
+# online, otherwise lowercase words of 4 to 8 letters from the system dictionary
+list_words() {
+    local dict list
+    if cached_words; then
+        debug "Using $CACHE_FILE"
+        return
+    fi
+    if list=$(fetch_"${lang}"_words); then
+        cache_words "$list"
+        printf '%s\n' "$list"
+        return
+    fi
+    debug "Cannot download the word list, using local resources"
+    for dict in "${LOCAL_DICTS[@]}"; do
+        if [[ -r $dict ]]; then
+            debug "Using dictionary $dict"
+            LC_ALL=C grep -E '^[a-z]{4,8}$' "$dict"
+            return
+        fi
+    done
+    if is_available aspell; then
+        debug "Using aspell"
+        aspell -d "$lang" dump master 2>/dev/null | sed 's|/.*||' | LC_ALL=C grep -E '^[a-z]{4,8}$'
+    fi
+}
+
+words=$(list_words | sort -u)
+dict_size=$(printf '%s\n' "$words" | grep -c .)
+if ((dict_size < 1000)); then
+    dot_error "No word list found (tried downloading it, /usr/share/dict and aspell)" >&2
+    exit 1
+fi
+debug "Using $dict_size candidate words"
+
+# Distinct random words, picked from an array: an external command, such as
+# sed -n Np, would show the index of the word in the process list
+IFS=$'\n' read -r -d '' -a dict <<<"$words"
+picked=()
+while ((${#picked[@]} < num_words)); do
+    word=${dict[$(rand_below "$dict_size")]}
+    [[ " ${picked[*]} " == *" $word "* ]] || picked+=("$word")
+done
+
+# One of them in uppercase
+i=$(rand_below "$num_words")
+picked[i]=$(printf '%s' "${picked[i]}" | tr '[:lower:]' '[:upper:]')
+
+# The number, one random digit at a time, inserted at a random position
+if ((num_digits > 0)); then
+    number=
+    for ((k = 0; k < num_digits; k++)); do
+        number+=$(rand_below 10)
+    done
+    if [[ -n $thousands ]]; then
+        # Move groups of three digits, from the right, into grouped
+        grouped=
+        while ((${#number} > 3)); do
+            grouped="$thousands${number: -3}$grouped"
+            number=${number:0:${#number}-3}
+        done
+        number+=$grouped
+    fi
+    pos=$(rand_below $((num_words + 1)))
+    parts=("${picked[@]:0:pos}" "$number" "${picked[@]:pos}")
+else
+    parts=("${picked[@]}")
+fi
+
+# Special symbols on a random part, word or number: either a single character,
+# at its beginning or end, or a pair of brackets or quotes around it; each of
+# the SINGLES and PAIRS is equally likely, and a later symbol goes outside the
+# earlier ones. Only characters on both the standard Italian and US keyboards.
+# They are kept apart, in before and after, so that the QR code
+# can leave them out and the terminal can show them in color
+SINGLES="!#\$%&*+=?@^_:'"
+PAIRS='""()[]{}'
+num_choices=$((${#SINGLES} + ${#PAIRS} / 2))
+before=()
+after=()
+for ((k = 0; k < ${#parts[@]}; k++)); do
+    before[k]=
+    after[k]=
+done
+for ((k = 0; k < num_specials; k++)); do
+    c=$(rand_below "$num_choices")
+    i=$(rand_below "${#parts[@]}")
+    if ((c >= ${#SINGLES})); then
+        c=$(((c - ${#SINGLES}) * 2))
+        before[i]="${PAIRS:c:1}${before[i]}"
+        after[i]+="${PAIRS:c+1:1}"
+    elif (($(rand_below 2))); then
+        after[i]+="${SINGLES:c:1}"
+    else
+        before[i]="${SINGLES:c:1}${before[i]}"
+    fi
+done
+
+# Print the parts, joined by the separator, with the symbols wrapped between
+# $1 and $2 (both empty: the passphrase as it is), or, if $1 is -, as they were
+# before the uppercase word and the symbols: all in lowercase, without symbols
+join_parts() {
+    local k out=
+    for ((k = 0; k < ${#parts[@]}; k++)); do
+        ((k == 0)) || out+="$separator"
+        if [[ $1 == - ]]; then
+            out+=$(printf '%s' "${parts[k]}" | tr '[:upper:]' '[:lower:]')
+            continue
+        fi
+        [[ -z ${before[k]} ]] || out+="$1${before[k]}$2"
+        out+=${parts[k]}
+        [[ -z ${after[k]} ]] || out+="$1${after[k]}$2"
+    done
+    printf '%s' "$out"
+}
+passphrase=$(join_parts '' '')
+
+if [[ -n $verbose ]]; then
+    rate=$(awk -v r="$GUESS_RATE" 'BEGIN { s = sprintf("%.0e", r); sub(/e\+/, "e", s); print s }')
+    # Bits for an attacker who knows the method, the options and the wordlist
+    bits=$(awk -v d="$dict_size" -v n="$num_words" -v g="$num_digits" -v x="$num_specials" \
+        -v s="${#SINGLES}" -v p="$((${#PAIRS} / 2))" 'BEGIN {
+        for (i = 0; i < n; i++) b += log(d - i) / log(2) # distinct words, in order
+        b += log(n) / log(2)                             # the word in uppercase
+        parts = n
+        if (g > 0) { b += g * log(10) / log(2) + log(n + 1) / log(2); parts++ } # the number and its position
+        b += x * log((2 * s + p) * parts) / log(2)       # each symbol
+        printf "%.1f", b
+    }')
+    debug "Known algorithm ($bits bits): $(crack_years "$bits") years to crack @ $rate guesses/s"
+    # Bits for an attacker who tries every string of its length over the 95
+    # printable ASCII characters
+    bits=$(awk -v l="${#passphrase}" 'BEGIN { printf "%.1f", l * log(95) / log(2) }')
+    debug "Brute force ($bits bits): $(crack_years "$bits") years to crack @ $rate guesses/s"
+fi
+
+# The passphrase, with the symbols in bold and in color (only on a terminal,
+# see the pretty printers); then, with -q, its QR code all in lowercase and without its
+# special symbols, and that line right below it: after scanning, the uppercase
+# word and the symbols are typed in by hand. qrencode reads it from stdin, not
+# from its command line, visible in ps
+symbol_style=
+if [[ -n ${FANCY_NORMAL:-} ]]; then
+    symbol_style="$(tput bold 2>/dev/null)${FANCY_PINK:-$FANCY_VIOLET}"
+fi
+join_parts "$symbol_style" "${FANCY_NORMAL:-}"
+echo
+if [[ -n $qrcode ]]; then
+    echo
+    if is_available qrencode; then
+        join_parts - | qrencode -t ANSIUTF8 -l H
+    else
+        dot_warning "qrencode not found, no QR code generated" >&2
+    fi
+    join_parts -
+    echo
+fi
