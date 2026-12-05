@@ -24,7 +24,7 @@ var (
 )
 
 func setupFancy() {
-	// The same colors as the shell version: tput's setaf 203, 208, 111 and 183
+	// The same colors as the shell version: tput's setaf 203, 220, 111 and 183
 	// with 256 colors, otherwise setaf 1, 3, 4 and 5
 	p := termenv.NewOutput(os.Stdout).EnvColorProfile()
 	switch p {
@@ -33,7 +33,7 @@ func setupFancy() {
 	case termenv.ANSI:
 		fancyError, fancyWarning, fancyInfo, fancyNote = p.Color("1"), p.Color("3"), p.Color("4"), p.Color("5")
 	default:
-		fancyError, fancyWarning, fancyInfo, fancyNote = p.Color("203"), p.Color("208"), p.Color("111"), p.Color("183")
+		fancyError, fancyWarning, fancyInfo, fancyNote = p.Color("203"), p.Color("220"), p.Color("111"), p.Color("183")
 	}
 	fancyProfile = p
 }
