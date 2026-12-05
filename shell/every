@@ -22,27 +22,31 @@
 # The exit status is the command's when it runs, 1 when it doesn't (not due
 # or not confirmed), and 2 on usage errors, so it can be tested with "if", e.g.
 #   if every week : true; then dot_info "First run this week"; fi
+#
+# It behaves exactly like the Go version in golang/every: same options,
+# messages, exit status, db and lock, so the two can be used side by side.
 
 #=[ PRETTY PRINTERS ]=========================================================
-# Colors only when stdout is a terminal and NO_COLOR is unset
-
-FANCY_NORMAL=""
-FANCY_ERROR=""
-FANCY_WARNING=""
-FANCY_INFO=""
-FANCY_NOTE=""
+# A symbol in the level's color, then the message. Colors only when stdout is a
+# terminal and NO_COLOR is unset; a plain * on legacy terminals, which lack the
+# glyphs (the Linux text console, DEC VT*, dumb, cons25, Sun and ANSI.SYS)
 
 _setup_fancy() {
     local tput colors
-    tput=$(command -v tput) || return 1
+    DOT_ERROR='✖' DOT_WARNING='▲' DOT_INFO='●' DOT_NOTE='◆'
+    case "${TERM:-}" in
+        linux|vt*|dumb|cons25*|sun*|ansi*) DOT_ERROR='*' DOT_WARNING='*' DOT_INFO='*' DOT_NOTE='*' ;;
+    esac
+    FANCY_NORMAL='' FANCY_ERROR='' FANCY_WARNING='' FANCY_INFO='' FANCY_NOTE=''
+    tput=$(command -v tput) || return 0
     colors=$("$tput" colors 2>/dev/null || echo 0)
     if [[ -n ${NO_COLOR:-} || ! -t 1 || -z ${TERM:-} || ${TERM:-} == dumb ]]; then
-        return 1
+        return 0
     fi
     FANCY_NORMAL=$("$tput" sgr0)
     if (( colors >= 256 )); then
         FANCY_ERROR=$("$tput" setaf 203)
-        FANCY_WARNING=$("$tput" setaf 208)
+        FANCY_WARNING=$("$tput" setaf 220)
         FANCY_INFO=$("$tput" setaf 111)
         FANCY_NOTE=$("$tput" setaf 183)
     else
@@ -56,22 +60,22 @@ _setup_fancy
 
 dot_error() {
     local msg="$*"
-    echo "${FANCY_ERROR}*${FANCY_NORMAL} ${msg:-Mu}"
+    echo "${FANCY_ERROR}${DOT_ERROR}${FANCY_NORMAL} ${msg:-Mu}"
 }
 
 dot_warning() {
     local msg="$*"
-    echo "${FANCY_WARNING}*${FANCY_NORMAL} ${msg:-Mu}"
+    echo "${FANCY_WARNING}${DOT_WARNING}${FANCY_NORMAL} ${msg:-Mu}"
 }
 
 dot_info() {
     local msg="$*"
-    echo "${FANCY_INFO}*${FANCY_NORMAL} ${msg:-Mu}"
+    echo "${FANCY_INFO}${DOT_INFO}${FANCY_NORMAL} ${msg:-Mu}"
 }
 
 dot_note() {
     local msg="$*"
-    echo "${FANCY_NOTE}*${FANCY_NORMAL} ${msg:-Mu}"
+    echo "${FANCY_NOTE}${DOT_NOTE}${FANCY_NORMAL} ${msg:-Mu}"
 }
 
 set -o pipefail
@@ -95,6 +99,7 @@ dry_run=0
 clear=0
 ask=0
 
+# Short help (-h, and usage errors)
 usage() {
     cat <<EOF
 Usage: ${PROG} [-d] [-q|-v] [-a] [-t TAG] INTERVAL : COMMAND [ARGS...]
@@ -102,8 +107,31 @@ Usage: ${PROG} [-d] [-q|-v] [-a] [-t TAG] INTERVAL : COMMAND [ARGS...]
        ${PROG} [-d] [-q|-v] [-a] [-t TAG] INTERVAL : - < SCRIPT
        ${PROG} [-d] [-q|-v] [-c|-e]
 
-Run COMMAND if it has not been run for INTERVAL. Without arguments, list the
-tracked commands and when they last ran. With -c, forget all of them.
+Run COMMAND only if it has not run for INTERVAL; without arguments, list the
+tracked commands. INTERVAL counts calendar periods in local time, e.g. "30s",
+"2 minutes", "1h30m", "daily", "3 weeks", "1y6mo". A single argument with
+shell characters, or "-" for a script on stdin, runs with \$SHELL -c.
+Successful runs are tracked in ${DB},
+for ${PRUNE_AGE} seconds (ie. $(( PRUNE_AGE / 86400 )) days).
+
+Options:
+  -q  quiet: errors only
+  -v  verbose: say what runs or is skipped, and why
+  -a  ask before running; no answer in ${ASK_TIMEOUT} seconds means no
+  -d  dry run: change nothing; exit 0 if due, 1 if not
+  -t  track the runs under TAG instead of the command
+  -c  clear the db
+  -e  edit the db with \$EDITOR; with -d, only check the edits
+  -h  show this help; -H show the full help
+
+Exit status: the command's if it runs, 1 if not, 2 on usage errors.
+EOF
+}
+
+# Full help (-H): the short help, then the details
+usage_full() {
+    usage
+    cat <<EOF
 
 INTERVAL is a number of periods on one time scale: seconds, minutes, hours,
 days, weeks, months or years, e.g. "30s", "2 minutes", "24h", "daily",
@@ -127,29 +155,33 @@ redirections and several lines. With "-", the script is read from stdin, e.g.
   git pull && make
   END
 
-By default only warnings and errors are printed.
+The db has one line per command: the time of its last successful run (epoch)
+TAB the command. A run that fails leaves it due. Entries not run in the last
+${PRUNE_AGE} seconds (ie. $(( PRUNE_AGE / 86400 )) days) are pruned, so longer intervals
+can't be honored. The db is locked only while it is being written, never while
+a command runs.
+
+Options in detail:
+  -q  print no warnings either, only errors; by default only warnings and
+      errors are printed
+  -v  say whether the command runs or is skipped, with db details and the
+      periods passed since the last run on every time scale
+  -a  when the command is due, ask before running it; no answer within
+      ${ASK_TIMEOUT} seconds means no, and the command stays due
+  -d  neither run the command nor update the db
+  -t  track the runs under TAG instead of the command itself, so a command
+      can be changed without becoming due, and different commands can share
+      one schedule, e.g. "${PROG} -t backup day : rsync ..."
+  -c  empty the db, so every command is due on its next run
+  -e  edit a copy of the db with \$EDITOR; if the result is valid, it replaces
+      the db, otherwise the db is left unchanged and the edits are kept in
+      the copy, as it is if the db changed while it was being edited. With -d,
+      only check the edited copy
 
 Exit status: the command's when it runs; 1 when it doesn't, because it is not
 due or was not confirmed; 2 on usage errors. With -d: 0 if the command is due,
 1 if not. So "if ${PROG} week : true; then ...; fi" runs once a week, and
 "if ${PROG} -d week : CMD; then ...; fi" tests whether CMD is due.
-
-Options:
-  -q  quiet: print no warnings either, only errors
-  -v  verbose: say whether the command runs or is skipped, with db details
-      and the periods passed since the last run on every time scale
-  -a  ask: when the command is due, ask before running it; no answer within
-      ${ASK_TIMEOUT} seconds means no, and the command stays due
-  -d  dry run: neither run the command nor update the db
-  -t  track the runs under TAG instead of the command itself, so a command
-      can be changed without becoming due, and different commands can share
-      one schedule, e.g. "${PROG} -t backup day : rsync ..."
-  -c  clear: empty the db, so every command is due on its next run
-  -e  edit a copy of the db with \$EDITOR; if the result is valid, it replaces
-      the db, otherwise the db is left unchanged and the edits are kept in
-      the copy, as it is if the db changed while it was being edited. With -d,
-      only check the edited copy
-  -h  show this help
 EOF
 }
 
@@ -471,12 +503,12 @@ confirm() {
     [[ $answer =~ ^[Yy]([Ee][Ss])?$ ]]
 }
 
-#=[ MAIN ]=====================================================================
+#=[ MAIN ]====================================================================
 
 edit=0
 tag=""
 tag_set=0
-while getopts ":qvadceht:" opt; do
+while getopts ":qvadcehHt:" opt; do
     case "$opt" in
         q) quiet=1; verbose=0 ;;
         v) verbose=1; quiet=0 ;;
@@ -486,6 +518,7 @@ while getopts ":qvadceht:" opt; do
         e) edit=1 ;;
         t) tag=$OPTARG; tag_set=1 ;;
         h) usage; exit 0 ;;
+        H) usage_full; exit 0 ;;
         :) die "-${OPTARG} needs an argument (see -h)" ;;
         *) usage >&2; exit 2 ;;
     esac
