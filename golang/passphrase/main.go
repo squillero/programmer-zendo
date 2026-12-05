@@ -128,7 +128,7 @@ func usage() string {
 	return strings.ReplaceAll(usageText, "PROG", prog)
 }
 
-const usageText = `Usage: PROG [-v] [-q] [-i] [-I|-E] [-n WORDS] [-d DIGITS] [-,|-.] [-s] [-x...]
+const usageText = `Usage: PROG [-v] [-q] [-i] [-I|-E] [-n WORDS] [-d DIGITS] [-,|-.|-0] [-s] [-x...]
 
 Print a passphrase made of random common Italian (or English) words, one in
 uppercase, and a random number at a random position, separated by spaces, with a
@@ -138,8 +138,11 @@ special symbol, in bold and in color on a terminal.
   -E, --english  use common English words, from the EFF list
   -n WORDS       number of words (default 3)
   -d DIGITS      number of digits in the number, 0 for no number (default 5)
-  -,             group the digits of the number in thousands with "," (1,234,567)
-  -.             group the digits of the number in thousands with "." (1.234.567)
+  -,             group the digits of the number in thousands with "," (1,234,567),
+                 the default in English
+  -.             group the digits of the number in thousands with "." (1.234.567),
+                 the default in Italian
+  -0             do not group the digits of the number (1234567)
   -s             separate with "-" instead of spaces
   -x             add more special symbols, default 1, repeat for more
                  (eg. -xx gives 3)
@@ -178,11 +181,12 @@ func (e *usageError) Error() string { return e.msg }
 
 var digitsOnly = regexp.MustCompile(`^[0-9]+$`)
 
-// parseArgs parses the command line as getopts ':n:d:IE,.sxvqih' would, after
+// parseArgs parses the command line as getopts ':n:d:IE,.0sxvqih' would, after
 // taking out the long options
 func parseArgs(args []string) (options, error) {
 	opts := options{lang: "it", separator: " ", specials: 1}
 	numWords, numDigits := "3", "5"
+	thousands := "auto" // by language, see below
 
 	// getopts knows no long options: they are taken out of the arguments first
 	var short []string
@@ -237,7 +241,9 @@ options:
 			case 'E':
 				opts.lang = "en"
 			case ',', '.':
-				opts.thousands = string(c)
+				thousands = string(c)
+			case '0':
+				thousands = ""
 			case 's':
 				opts.separator = "-"
 			case 'x':
@@ -258,6 +264,15 @@ options:
 	if i < len(short) {
 		return opts, &usageError{"Unexpected argument: " + short[i], true}
 	}
+
+	// Without -, -. or -0, group the digits as the language does
+	if thousands == "auto" {
+		thousands = "."
+		if opts.lang == "en" {
+			thousands = ","
+		}
+	}
+	opts.thousands = thousands
 
 	var ok bool
 	if opts.words, ok = parseCount(numWords, 1, maxWords); !ok {

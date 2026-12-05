@@ -1,12 +1,12 @@
 # passphrase
 
-Print a passphrase made of random common Italian (or English) words, one in uppercase, and a number at a random position, with a special symbol: e.g. `ostinata 84526 PETROLIO?`.
+Print a passphrase made of random common Italian (or English) words, one in uppercase, and a number at a random position, with a special symbol: e.g. `ostinata 84.526 PETROLIO?`.
 
 ```sh
 passphrase                 # 3 Italian words, a 5-digit number, 1 symbol (~68 bits)
 passphrase -n 4 -x         # 4 words and 2 symbols
 passphrase -E -s           # English words (or --english), separated by "-"
-passphrase -d 7 -.         # a 7-digit number grouped with "." (1.234.567), or "," with -,
+passphrase -d 7 -0         # a 7-digit number not grouped (default: "." in Italian, "," in English)
 passphrase -i              # also three lines to send on separate channels
 passphrase -q              # the same, with a QR code of the first line
 passphrase -h              # the help
@@ -15,7 +15,7 @@ passphrase -h              # the help
 The Italian words are the most frequent words in subtitles that are also in a dictionary, without accents and 4 to 8 letters long, up to 20,000 (the sources give about 12,600); the English ones come from the [EFF large wordlist](https://www.eff.org/dice). The list is downloaded once and cached in `$TMPDIR/passphrase-<uid>/`; offline, the program falls back on `/usr/share/dict` or `aspell`. The special symbols are only those on both the standard Italian and US keyboards (no `~`), and on a terminal they are printed in bold and in color. With `-i`, three more lines follow, to be sent on separate channels (one over the phone, say): the passphrase all in lowercase and without symbols, where the symbols go, and which word is in uppercase, in Italian or in English as the words, with a blank line between them; the words are named by their position among the words, the number not counted, e.g.
 
 ```text
-casa 58420 tavolo
+casa 58.420 tavolo
 
 Scrivi la prima parola fra parentesi quadre, poi metti un più (+) alla fine del numero
 

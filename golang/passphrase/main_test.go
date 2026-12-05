@@ -16,18 +16,23 @@ import (
 )
 
 func TestParseArgs(t *testing.T) {
-	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1}
+	defaults := options{lang: "it", words: 3, digits: 5, separator: " ", specials: 1, thousands: "."}
 	tests := []struct {
 		args []string
 		want func(o *options)
 	}{
 		{nil, func(o *options) {}},
 		{[]string{"--italian"}, func(o *options) {}},
-		{[]string{"--english"}, func(o *options) { o.lang = "en" }},
-		{[]string{"-E"}, func(o *options) { o.lang = "en" }},
+		{[]string{"--english"}, func(o *options) { o.lang, o.thousands = "en", "," }},
+		{[]string{"-E"}, func(o *options) { o.lang, o.thousands = "en", "," }},
+		{[]string{"-E", "-."}, func(o *options) { o.lang = "en" }},
+		{[]string{"-0"}, func(o *options) { o.thousands = "" }},
+		{[]string{"-E0"}, func(o *options) { o.lang, o.thousands = "en", "" }},
+		{[]string{"-0", "-,"}, func(o *options) { o.thousands = "," }},
+		{[]string{"-,0"}, func(o *options) { o.thousands = "" }},
 		{[]string{"-E", "-I"}, func(o *options) {}},
 		{[]string{"--english", "-In4"}, func(o *options) { o.words = 4 }},
-		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode, o.explain = "en", true, true }},
+		{[]string{"-qE"}, func(o *options) { o.lang, o.qrcode, o.explain, o.thousands = "en", true, true, "," }},
 		{[]string{"-i"}, func(o *options) { o.explain = true }},
 		{[]string{"-iq"}, func(o *options) { o.explain, o.qrcode = true, true }},
 		{[]string{"-n", "6"}, func(o *options) { o.words = 6 }},
@@ -38,7 +43,7 @@ func TestParseArgs(t *testing.T) {
 		}},
 		{[]string{"-.", "-,"}, func(o *options) { o.thousands = "," }},
 		{[]string{"-,."}, func(o *options) { o.thousands = "." }},
-		{[]string{"-n", "--english", "3"}, func(o *options) { o.lang, o.words = "en", 3 }},
+		{[]string{"-n", "--english", "3"}, func(o *options) { o.lang, o.words, o.thousands = "en", 3, "," }},
 		{[]string{"-x", "--"}, func(o *options) { o.specials = 2 }},
 	}
 	for _, tt := range tests {
