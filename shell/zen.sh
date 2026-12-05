@@ -377,6 +377,10 @@ FUNCTIONS=(
 )
 
 PROG=${0##*/}
+# The name zen goes by in its messages: zen through the symlink, otherwise the
+# path it was run with (eg. ~/etc/zen.sh)
+CMD=$0
+[[ $PROG == zen ]] && CMD=zen
 
 # zen_dir: the directory zen is in, where --install adds the symlinks;
 # zen_source: the zen.sh they point at, the target of the symlink zen (one hop
@@ -389,11 +393,18 @@ if [[ -L $0 ]]; then
     [[ $zen_source == /* ]] || zen_source="${zen_dir}/${zen_source}"
 fi
 
+# Print the usage; with -s, on errors, only the Usage: lines, without the list
+# of FUNCTIONS
 usage() {
+    echo "Usage: ${CMD} -f FUNC [ARGS...]"
+    printf '       %-16s(%s)\n' "${CMD} -h" "show full help"
+    # --install only through the symlink zen (see install), so its line too
+    if [[ $PROG == zen && -L $0 ]]; then
+        printf '       %-16s(%s)\n' "zen --install" \
+            "add symlinks $(cook_path "$zen_dir")FUNCs -> $(cook_path "$zen_source")"
+    fi
+    [[ ${1-} == -s ]] && return
     cat <<EOF
-Usage: zen -f FUNC [ARGS...]
-       FUNC [ARGS...]
-       zen --install         (add symlinks $(cook_path "$zen_dir")FUNCs -> $(cook_path "$zen_source"))
 
 Call FUNC from zen.sh with ARGS. FUNC must be one of:
 $(printf '  %s\n' "${FUNCTIONS[@]}")
@@ -432,7 +443,7 @@ func=""
 if [[ $PROG == zen || $PROG == zen.sh ]]; then
     case "${1:-}" in
         -f)
-            [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+            [[ $# -ge 2 ]] || { usage -s >&2; exit 2; }
             func=$2
             shift 2
             ;;
@@ -445,13 +456,13 @@ if [[ $PROG == zen || $PROG == zen.sh ]]; then
             exit
             ;;
         -*)
-            echo "${PROG}: illegal option ${1}" >&2
-            usage >&2
+            echo "${CMD}: illegal option ${1}" >&2
+            usage -s >&2
             exit 2
             ;;
         *)
-            echo "${PROG}: illegal argument ${1}" >&2
-            usage >&2
+            echo "${CMD}: illegal argument ${1}" >&2
+            usage -s >&2
             exit 2
             ;;
     esac
