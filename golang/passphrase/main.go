@@ -25,10 +25,10 @@
 //
 //	3 distinct words out of 12621 (the Italian list)                40.9 bits
 //	which word is in uppercase (1 of 3)                              1.6
-//	the 5-digit number (00000 to 99999)                             16.6
+//	the 5-digit number (10000 to 99999)                             16.5
 //	the position of the number (1 of 4)                              2.0
 //	the symbol: 14 singles x 4 parts x 2 sides, or 4 pairs x 4 parts  7.0
-//	total                                                           68.1 bits
+//	total                                                           67.9 bits
 //
 // Thousands separators and word separators add nothing, since the options fix
 // them. Every choice is drawn with crypto/rand, the system CSPRNG, and
@@ -38,25 +38,26 @@
 // to remember. The Italian list keeps the most frequent words in subtitles
 // that are in a dictionary, up to 20000; the sources give 12621. --english
 // draws from the 7772 words of the EFF list instead: each word is worth 12.9
-// bits instead of 13.6, 66.0 bits in all.
+// bits instead of 13.6, 65.8 bits in all.
 //
 // Other settings, same assumptions (bits, Italian; English in brackets):
 //
-//	-n 2: 53.0 (51.6)    -n 4: 82.7 (79.9)    -n 5: 97.2 (93.7)    -n 6: 111.5 (107.4)
-//	-d 0: 49.0 (46.9)    -x: 75.1 (73.0)      -xx: 82.1 (80.0)
+//	-n 2: 52.9 (51.5)    -n 4: 82.6 (79.8)    -n 5: 97.1 (93.6)    -n 6: 111.4 (107.2)
+//	-d 0: 49.0 (46.9)    -x: 74.9 (72.8)      -xx: 81.9 (79.8)
 //
-// A word is worth 13.6 bits (12.9 in English), a digit 3.3, a symbol 6 to 7:
-// words are the cheapest bits to remember. -n 2 is weak.
+// A word is worth 13.6 bits (12.9 in English), a digit 3.3 (the first, never
+// 0, 3.2), a symbol 6 to 7: words are the cheapest bits to remember. -n 2 is
+// weak.
 //
 // Average time to crack (2^67 guesses for 68 bits, 2^82 for 83):
 //
 //	online, rate-limited login (< 100 guesses/s): never, at any setting
 //	offline, slow hash (bcrypt, scrypt, Argon2; ~1e4 guesses/s per GPU):
-//	  68 bits, ~5e8 GPU-years: safe
+//	  68 bits, ~4e8 GPU-years: safe
 //	  83 bits (-n 4), ~1e13 GPU-years: safe
 //	offline, fast hash (MD5, SHA-1, NTLM; ~1e11 guesses/s per GPU):
-//	  68 bits, ~50 GPU-years, ie. ~19 days on 1000 GPUs: NOT safe
-//	  83 bits (-n 4), ~1e6 GPU-years, ie. ~1400 years on 1000 GPUs: safe
+//	  68 bits, ~40 GPU-years, ie. ~16 days on 1000 GPUs: NOT safe
+//	  83 bits (-n 4), ~1e6 GPU-years, ie. ~1200 years on 1000 GPUs: safe
 //
 // So the defaults are fine for web accounts (one passphrase per site) and for
 // secrets behind a slow hash. For secrets that can be attacked offline with a
@@ -524,8 +525,10 @@ func makePassphrase(dict []string, opts options) passphrase {
 	// The number, one random digit at a time, inserted at a random position
 	parts, at, thousands := picked, -1, ""
 	if opts.digits > 0 {
+		// The first digit is never 0, so the number keeps all its digits
 		var number strings.Builder
-		for range opts.digits {
+		number.WriteByte(byte('1' + randBelow(9)))
+		for range opts.digits - 1 {
 			number.WriteByte(byte('0' + randBelow(10)))
 		}
 		n := number.String()
@@ -572,8 +575,8 @@ func strength(dictSize int, opts options) float64 {
 	bits += math.Log2(float64(opts.words)) // the word in uppercase
 	parts := opts.words
 	if opts.digits > 0 {
-		bits += float64(opts.digits) * math.Log2(10) // the number
-		bits += math.Log2(float64(opts.words + 1))   // its position
+		bits += math.Log2(9) + float64(opts.digits-1)*math.Log2(10) // the number, not starting with 0
+		bits += math.Log2(float64(opts.words + 1))                  // its position
 		parts++
 	}
 	// Each symbol: a single at either end, or a pair around, of any part

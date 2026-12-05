@@ -112,14 +112,14 @@ func TestStrength(t *testing.T) {
 		opts         options
 		italian, eff float64 // 12621 and 7772 words
 	}{
-		{options{words: 3, digits: 5, specials: 1}, 68.1, 66.0},
-		{options{words: 2, digits: 5, specials: 1}, 53.0, 51.6},
-		{options{words: 4, digits: 5, specials: 1}, 82.7, 79.9},
-		{options{words: 5, digits: 5, specials: 1}, 97.2, 93.7},
-		{options{words: 6, digits: 5, specials: 1}, 111.5, 107.4},
+		{options{words: 3, digits: 5, specials: 1}, 67.9, 65.8},
+		{options{words: 2, digits: 5, specials: 1}, 52.9, 51.5},
+		{options{words: 4, digits: 5, specials: 1}, 82.6, 79.8},
+		{options{words: 5, digits: 5, specials: 1}, 97.1, 93.6},
+		{options{words: 6, digits: 5, specials: 1}, 111.4, 107.2},
 		{options{words: 3, digits: 0, specials: 1}, 49.0, 46.9},
-		{options{words: 3, digits: 5, specials: 2}, 75.1, 73.0},
-		{options{words: 3, digits: 5, specials: 3}, 82.1, 80.0},
+		{options{words: 3, digits: 5, specials: 2}, 74.9, 72.8},
+		{options{words: 3, digits: 5, specials: 3}, 81.9, 79.8},
 	}
 	for _, tt := range tests {
 		for _, c := range []struct {
@@ -164,7 +164,7 @@ func TestMakePassphrase(t *testing.T) {
 	}
 	plainWord := regexp.MustCompile(`^w\d{3}x$`)
 	upperWord := regexp.MustCompile(`^W\d{3}X$`)
-	number := regexp.MustCompile(`^\d{1,3}([,.]\d{3})*$|^\d+$`)
+	number := regexp.MustCompile(`^[1-9]\d{0,2}([,.]\d{3})*$|^[1-9]\d*$`)
 	for _, opts := range []options{
 		{words: 4, digits: 5, separator: " ", specials: 1},
 		{words: 3, digits: 5, separator: " ", specials: 1, thousands: ","},

@@ -19,10 +19,10 @@
 # only the random choices count; the method is never the secret (Kerckhoffs):
 #   3 distinct words out of 12621 (the Italian list)                40.9 bits
 #   which word is in uppercase (1 of 3)                              1.6
-#   the 5-digit number (00000 to 99999)                             16.6
+#   the 5-digit number (10000 to 99999)                             16.5
 #   the position of the number (1 of 4)                              2.0
 #   the symbol: 14 singles x 4 parts x 2 sides, or 4 pairs x 4 parts  7.0
-#   total                                                           68.1 bits
+#   total                                                           67.9 bits
 # Thousands separators and word separators add nothing, since the options fix
 # them. /dev/urandom is a CSPRNG and the modulo bias of a 32-bit draw is below 3e-6, so the bits
 # are real. 68 bits is more than a random 10-character password over the 94
@@ -30,23 +30,24 @@
 # Italian list keeps the most frequent words in subtitles that are in a
 # dictionary, up to 20000; the sources give 12621. --english draws from the
 # 7772 words of the EFF list instead: each word is worth 12.9 bits instead of
-# 13.6, 66.0 bits in all.
+# 13.6, 65.8 bits in all.
 #
 # Other settings, same assumptions (bits, Italian; English in brackets):
-#   -n 2: 53.0 (51.6)    -n 4: 82.7 (79.9)    -n 5: 97.2 (93.7)    -n 6: 111.5 (107.4)
-#   -d 0: 49.0 (46.9)    -x: 75.1 (73.0)      -xx: 82.1 (80.0)
-# A word is worth 13.6 bits (12.9 in English), a digit 3.3, a symbol 6 to 7:
-# words are the cheapest bits to remember. -n 2 is weak. With -v, the script
-# prints the bits of the passphrase it made and the average time to crack it.
+#   -n 2: 52.9 (51.5)    -n 4: 82.6 (79.8)    -n 5: 97.1 (93.6)    -n 6: 111.4 (107.2)
+#   -d 0: 49.0 (46.9)    -x: 74.9 (72.8)      -xx: 81.9 (79.8)
+# A word is worth 13.6 bits (12.9 in English), a digit 3.3 (the first, never
+# 0, 3.2), a symbol 6 to 7: words are the cheapest bits to remember. -n 2 is
+# weak. With -v, the script prints the bits of the passphrase it made and the
+# average time to crack it.
 #
 # Average time to crack (2^67 guesses for 68 bits, 2^82 for 83):
 #   online, rate-limited login (< 100 guesses/s): never, at any setting
 #   offline, slow hash (bcrypt, scrypt, Argon2; ~1e4 guesses/s per GPU):
-#     68 bits, ~5e8 GPU-years: safe
+#     68 bits, ~4e8 GPU-years: safe
 #     83 bits (-n 4), ~1e13 GPU-years: safe
 #   offline, fast hash (MD5, SHA-1, NTLM; ~1e11 guesses/s per GPU):
-#     68 bits, ~50 GPU-years, ie. ~19 days on 1000 GPUs: NOT safe
-#     83 bits (-n 4), ~1e6 GPU-years, ie. ~1400 years on 1000 GPUs: safe
+#     68 bits, ~40 GPU-years, ie. ~16 days on 1000 GPUs: NOT safe
+#     83 bits (-n 4), ~1e6 GPU-years, ie. ~1200 years on 1000 GPUs: safe
 # So the defaults are fine for web accounts (one passphrase per site) and for
 # secrets behind a slow hash. For secrets that can be attacked offline with a
 # fast hash or a weak KDF (password-manager master password, disk or archive
@@ -430,10 +431,11 @@ done
 i=$(rand_below "$num_words")
 picked[i]=$(printf '%s' "${picked[i]}" | tr '[:lower:]' '[:upper:]')
 
-# The number, one random digit at a time, inserted at a random position
+# The number, one random digit at a time, the first never 0 (so that it keeps
+# all its digits), inserted at a random position
 if ((num_digits > 0)); then
-    number=
-    for ((k = 0; k < num_digits; k++)); do
+    number=$(($(rand_below 9) + 1))
+    for ((k = 1; k < num_digits; k++)); do
         number+=$(rand_below 10)
     done
     if [[ -n $thousands ]]; then
@@ -507,7 +509,11 @@ if [[ -n $verbose ]]; then
         for (i = 0; i < n; i++) b += log(d - i) / log(2) # distinct words, in order
         b += log(n) / log(2)                             # the word in uppercase
         parts = n
-        if (g > 0) { b += g * log(10) / log(2) + log(n + 1) / log(2); parts++ } # the number and its position
+        if (g > 0) {
+            b += log(9) / log(2) + (g - 1) * log(10) / log(2) # the number, not starting with 0
+            b += log(n + 1) / log(2)                          # its position
+            parts++
+        }
         b += x * log((2 * s + p) * parts) / log(2)       # each symbol
         printf "%.1f", b
     }')
