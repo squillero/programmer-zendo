@@ -238,8 +238,12 @@ func TestMakePassphrase(t *testing.T) {
 			if !upperWord.MatchString(pp.parts[pp.upper]) {
 				t.Errorf("%q: part %d, %q, is not the one in uppercase", p, pp.upper, pp.parts[pp.upper])
 			}
-			if lines := pp.instructions("en"); len(lines) != 3 || lines[0] != pp.plain() ||
-				!strings.HasPrefix(lines[2], "The "+explanations["en"].word(pp.wordIndex(pp.upper))+" ") {
+			nLines := 3
+			if pp.thousands != "" {
+				nLines++
+			}
+			if lines := pp.instructions("en"); len(lines) != nLines || lines[0] != pp.plain() ||
+				!strings.HasPrefix(lines[nLines-1], "The "+explanations["en"].word(pp.wordIndex(pp.upper))+" ") {
 				t.Errorf("%q: instructions %q", p, lines)
 			}
 		}
@@ -248,7 +252,7 @@ func TestMakePassphrase(t *testing.T) {
 
 func TestInstructions(t *testing.T) {
 	p := passphrase{
-		parts:  []string{"casa", "58420", "TAVOLO"},
+		parts:  []string{"casa", "58.420", "TAVOLO"},
 		upper:  2,
 		number: 1,
 		symbols: []symbol{
@@ -259,20 +263,23 @@ func TestInstructions(t *testing.T) {
 			{part: 1, text: "()"},
 		},
 		separator: " ",
+		thousands: ".",
 	}
-	if got, want := p.String(), `![casa] (58420+) "TAVOLO"`; got != want {
+	if got, want := p.String(), `![casa] (58.420+) "TAVOLO"`; got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
 	for lang, want := range map[string][]string{
 		"it": {
-			"casa 58420 tavolo",
+			"casa 58.420 tavolo",
+			"Usa il punto (.) come separatore per le migliaia",
 			"Scrivi la prima parola fra parentesi quadre, poi metti un punto esclamativo (!) all'inizio della prima parola, " +
 				"poi metti un più (+) alla fine del numero, poi scrivi la seconda parola fra virgolette, " +
 				"poi scrivi il numero fra parentesi tonde",
 			"La seconda parola è scritta tutta in MAIUSCOLO",
 		},
 		"en": {
-			"casa 58420 tavolo",
+			"casa 58.420 tavolo",
+			"Use the period (.) as the thousands separator",
 			"Put the first word in square brackets, then put an exclamation mark (!) at the start of the first word, " +
 				"then put a plus sign (+) at the end of the number, then put the second word in double quotes, " +
 				"then put the number in round brackets",
