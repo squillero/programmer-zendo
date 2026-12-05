@@ -195,24 +195,23 @@ is_available() {
 # Print PATH ready to be pasted into a shell: $HOME abbreviated as ~, and the
 # characters the shell would interpret escaped with a backslash. A directory
 # ends with exactly one /, anything else with none.
-# Usage: cook_path [-a] PATH [BASE]
-# With -a the path is made absolute, a relative PATH starting from BASE
-# (default: the current directory), and resolved with GNU realpath (grealpath
-# on macOS, from coreutils) or, failing that, with the system realpath (BSD on
-# macOS 13+ and FreeBSD, GNU on Linux); with neither, it is only made absolute.
+# Usage: cook_path [-a] PATH
+# With -a the path is made absolute, a relative PATH starting from the current
+# directory, and resolved with GNU realpath (grealpath on macOS, from
+# coreutils) or, failing that, with the system realpath (BSD on macOS 13+ and
+# FreeBSD, GNU on Linux); with neither, it is only made absolute.
 cook_path() {
-    local absolute=false target base realpath_cmd result c
+    local absolute=false target realpath_cmd result c
     if [[ ${1-} == -a ]]; then
         absolute=true
         shift
     fi
-    # An empty PATH would be looked up as BASE/ and come out as /
+    # An empty PATH would be looked up as ./ and come out as /
     if [[ -z ${1-} ]]; then
-        dot_error "cook_path: missing PATH (usage: cook_path [-a] PATH [BASE])" >&2
+        dot_error "cook_path: missing PATH (usage: cook_path [-a] PATH)" >&2
         return 2
     fi
     target=$1
-    base=${2:-$PWD}
 
     if $absolute; then
         if is_available grealpath; then
@@ -222,7 +221,7 @@ cook_path() {
         else
             realpath_cmd="echo"
         fi
-        [[ $target == /* ]] || target="${base%/}/${target}"
+        [[ $target == /* ]] || target="${PWD%/}/${target}"
         result=$("$realpath_cmd" "$target" 2>/dev/null)
         [[ -n $result ]] || result=$target
         # Drop the /./ and trailing /. that echo leaves in
@@ -233,17 +232,12 @@ cook_path() {
         result=$target
     fi
 
-    # Exactly one trailing / on a directory, none on anything else; a relative
-    # PATH is looked up from BASE
+    # Exactly one trailing / on a directory, none on anything else
     while [[ $result == */ && $result != / ]]; do
         result=${result%/}
     done
     if [[ $result != / ]]; then
-        if [[ $result == /* ]]; then
-            [[ -d $result ]] && result="${result}/"
-        else
-            [[ -d ${base%/}/${result} ]] && result="${result}/"
-        fi
+        [[ -d $result ]] && result="${result}/"
     fi
 
     # Abbreviate $HOME as ~ (a literal ~ in a ${var/pat/rep} replacement
