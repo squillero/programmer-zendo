@@ -397,10 +397,10 @@ fi
 # lines, without the list of FUNCTIONS, which only -h shows
 usage() {
     echo "Usage: ${CMD} -f FUNC [ARGS...]"
-    printf '       %-16s(%s)\n' "${CMD} -h" "show full help"
+    printf '       %-15s (%s)\n' "${CMD} -h" "show full help"
     # --install only through the symlink zen (see install), so its line too
     if [[ $PROG == zen && -L $0 ]]; then
-        printf '       %-16s(%s)\n' "zen --install" \
+        printf '       %-15s (%s)\n' "zen --install" \
             "add symlinks $(cook_path "$zen_dir")FUNCs -> $(cook_path "$zen_source")"
     fi
     [[ ${1-} == -s ]] && return
