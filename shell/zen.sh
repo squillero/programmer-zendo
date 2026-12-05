@@ -206,6 +206,11 @@ cook_path() {
         absolute=true
         shift
     fi
+    # An empty PATH would be looked up as BASE/ and come out as /
+    if [[ -z ${1-} ]]; then
+        dot_error "cook_path: missing PATH (usage: cook_path [-a] PATH [BASE])" >&2
+        return 2
+    fi
     target=$1
     base=${2:-$PWD}
 
