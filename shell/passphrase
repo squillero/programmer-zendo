@@ -266,6 +266,11 @@ crack_years() {
     }'
 }
 
+# $1 rounded to one decimal; the crack times use the bits unrounded, as Go does
+one_decimal() {
+    awk -v b="$1" 'BEGIN { printf "%.1f", b }'
+}
+
 # Uniform random integer in [0, $1), from /dev/urandom (not $RANDOM, only 15 bits)
 rand_below() {
     local r
@@ -515,13 +520,13 @@ if [[ -n $verbose ]]; then
             parts++
         }
         b += x * log((2 * s + p) * parts) / log(2)       # each symbol
-        printf "%.1f", b
+        printf "%.10f", b
     }')
-    debug "Known algorithm ($bits bits): $(crack_years "$bits") years to crack @ $rate guesses/s"
+    debug "Known algorithm ($(one_decimal "$bits") bits): $(crack_years "$bits") years to crack @ $rate guesses/s"
     # Bits for an attacker who tries every string of its length over the 95
     # printable ASCII characters
-    bits=$(awk -v l="${#passphrase}" 'BEGIN { printf "%.1f", l * log(95) / log(2) }')
-    debug "Brute force ($bits bits): $(crack_years "$bits") years to crack @ $rate guesses/s"
+    bits=$(awk -v l="${#passphrase}" 'BEGIN { printf "%.10f", l * log(95) / log(2) }')
+    debug "Brute force ($(one_decimal "$bits") bits): $(crack_years "$bits") years to crack @ $rate guesses/s"
 fi
 
 # The passphrase, with the symbols in bold and in color (only on a terminal,
