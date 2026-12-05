@@ -33,7 +33,7 @@
 
 _setup_fancy() {
     local tput colors
-    DOT_ERROR='✖' DOT_WARNING='▲' DOT_INFO='●' DOT_NOTE='◆'
+    DOT_ERROR='✖' DOT_WARNING='▲' DOT_INFO='•' DOT_NOTE='◆'
     case "${TERM:-}" in
         linux|vt*|dumb|cons25*|sun*|ansi*) DOT_ERROR='*' DOT_WARNING='*' DOT_INFO='*' DOT_NOTE='*' ;;
     esac
@@ -47,7 +47,7 @@ _setup_fancy() {
     if (( colors >= 256 )); then
         FANCY_ERROR=$("$tput" setaf 203)
         FANCY_WARNING=$("$tput" setaf 220)
-        FANCY_INFO=$("$tput" setaf 111)
+        FANCY_INFO=$("$tput" setaf 26)
         FANCY_NOTE=$("$tput" setaf 183)
     else
         FANCY_ERROR=$("$tput" setaf 1)

@@ -38,7 +38,7 @@ func setupFancy() {
 		symbolProfile, symbolColor = p, p.Color("213")
 	}
 
-	// Colors 203, 220 and 111 with 256 colors or more, otherwise 1, 3 and 4
+	// Colors 203, 220 and 26 with 256 colors or more, otherwise 1, 3 and 4
 	p := termenv.NewOutput(os.Stderr).EnvColorProfile()
 	switch p {
 	case termenv.Ascii:
@@ -46,7 +46,7 @@ func setupFancy() {
 	case termenv.ANSI:
 		fancyError, fancyWarning, fancyInfo = p.Color("1"), p.Color("3"), p.Color("4")
 	default:
-		fancyError, fancyWarning, fancyInfo = p.Color("203"), p.Color("220"), p.Color("111")
+		fancyError, fancyWarning, fancyInfo = p.Color("203"), p.Color("220"), p.Color("26")
 	}
 	fancyProfile = p
 }
@@ -54,7 +54,7 @@ func setupFancy() {
 // The symbols of the dot printers, as in the shell version: a plain * on
 // legacy terminals, which lack the glyphs
 var dotSymbols = map[string]string{
-	"error": "✖", "warning": "▲", "success": "✔", "info": "●", "note": "◆", "debug": "Ж",
+	"error": "✖", "warning": "▲", "success": "✔", "info": "•", "note": "◆", "debug": "Ж",
 }
 
 // legacyTerm tells whether term is a legacy terminal, as in the shell version:

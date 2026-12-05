@@ -62,7 +62,7 @@ function Write-Dot([string]$glyph, [int]$color, [string]$msg) {
 
 function dot_error([string]$msg) { Write-Dot ([string][char]0x2716) 203 $msg }
 function dot_warning([string]$msg) { Write-Dot ([string][char]0x25B2) 220 $msg }
-function dot_info([string]$msg) { Write-Dot ([string][char]0x25CF) 111 $msg }
+function dot_info([string]$msg) { Write-Dot ([string][char]0x2022) 26 $msg }
 function dot_note([string]$msg) { Write-Dot ([string][char]0x25C6) 183 $msg }
 
 function say([string]$msg) { if ($verbose) { dot_info $msg } }

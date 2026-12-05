@@ -33,7 +33,7 @@ _setup_fancy() {
     # on the terminals known to draw emoji (it takes two columns and keeps its
     # own colors). LC_TERMINAL is set by iTerm2 and forwarded by ssh, so the
     # ladybug shows on remote hosts too
-    DOT_ERROR='✖' DOT_WARNING='▲' DOT_SUCCESS='✔' DOT_INFO='●' DOT_NOTE='◆' DOT_DEBUG='Ж'
+    DOT_ERROR='✖' DOT_WARNING='▲' DOT_SUCCESS='✔' DOT_INFO='•' DOT_NOTE='◆' DOT_DEBUG='Ж'
     case "${TERM:-}:${TERM_PROGRAM:-}:${LC_TERMINAL:-}:${WT_SESSION:+wt}" in
         linux:*|vt*|dumb:*|cons25*|sun*|ansi*)
             DOT_ERROR='*' DOT_WARNING='*' DOT_SUCCESS='*' DOT_INFO='*' DOT_NOTE='*' DOT_DEBUG='*'
@@ -68,7 +68,7 @@ _setup_fancy() {
         ERROR          1  203
         WARNING        3  220
         SUCCESS        2   46
-        INFO           4  111
+        INFO           4   26
         NOTE           5  183
         DEBUG          -  245
     '
