@@ -393,8 +393,8 @@ if [[ -L $0 ]]; then
     [[ $zen_source == /* ]] || zen_source="${zen_dir}/${zen_source}"
 fi
 
-# Print the usage; with -s, on errors, only the Usage: lines, without the list
-# of FUNCTIONS
+# Print the usage; with -s (on errors, and with no arguments) only the Usage:
+# lines, without the list of FUNCTIONS, which only -h shows
 usage() {
     echo "Usage: ${CMD} -f FUNC [ARGS...]"
     printf '       %-16s(%s)\n' "${CMD} -h" "show full help"
@@ -447,7 +447,11 @@ if [[ $PROG == zen || $PROG == zen.sh ]]; then
             func=$2
             shift 2
             ;;
-        ''|-h|--help)
+        '')
+            usage -s
+            exit 0
+            ;;
+        -h|--help)
             usage
             exit 0
             ;;
@@ -481,7 +485,7 @@ if ! $known || ! declare -F "$func" >/dev/null; then
         dot_error "${PROG}: this script runs only as zen or through a symlink to zen.sh named after one of its functions." >&2
         exit 1
     else
-        dot_error "${PROG}: unknown function '${func}' (see zen with no arguments)" >&2
+        dot_error "${PROG}: unknown function '${func}' (see zen -h)" >&2
     fi
     exit 2
 fi
