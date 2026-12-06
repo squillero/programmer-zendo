@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -54,7 +52,7 @@ type wordSource struct {
 // is cached in a private directory under the temporary directory, which the
 // system may wipe at any time (then it is downloaded again).
 func newWordSource(lang string) wordSource {
-	dir := filepath.Join(os.TempDir(), fmt.Sprintf("passphrase-%d", os.Geteuid()))
+	dir := filepath.Join(os.TempDir(), "passphrase-"+userID())
 	if lang == "it" {
 		return wordSource{
 			lang:       lang,
@@ -161,12 +159,6 @@ func (s wordSource) cacheWords(words []string) {
 		return
 	}
 	debug("Cached the list in " + s.cacheFile)
-}
-
-// isOwned tells whether the file is owned by the effective user
-func isOwned(fi fs.FileInfo) bool {
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == os.Geteuid()
 }
 
 // download returns the content of url; it fails if it cannot be downloaded

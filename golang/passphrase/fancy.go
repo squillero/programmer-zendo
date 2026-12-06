@@ -28,6 +28,10 @@ var (
 )
 
 func setupFancy() {
+	// Old Windows consoles show escape codes only if asked; a no-op elsewhere
+	termenv.EnableVirtualTerminalProcessing(termenv.NewOutput(os.Stdout))
+	termenv.EnableVirtualTerminalProcessing(termenv.NewOutput(os.Stderr))
+
 	// The special symbols in bold magenta, only when stdout is a terminal and
 	// NO_COLOR is unset, so that pipes get just the text
 	switch p := termenv.NewOutput(os.Stdout).EnvColorProfile(); p {
