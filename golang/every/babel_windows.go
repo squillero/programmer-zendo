@@ -6,10 +6,14 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
 	"syscall"
+	"unicode/utf16"
 )
 
 // What depends on the OS, on Windows (see babel_other.go)
@@ -64,3 +68,64 @@ func isAlive(pid string) bool {
 // killSelf does nothing: on Windows a command is never killed by a signal, so
 // there's none to die of
 func killSelf(sig syscall.Signal) {}
+
+// nativeArgv returns the command that runs argv. Without SHELL, a command that
+// isn't an executable on PATH, e.g. dir or ls, runs in PowerShell (pwsh, or
+// else powershell) as every.ps1 runs it, so aliases, cmdlets and functions
+// work there too, and arguments like -Name bind as parameters
+func nativeArgv(argv []string) []string {
+	if defaultShell() != nil || strings.ContainsAny(argv[0], `/\`) {
+		return argv
+	}
+	if _, err := exec.LookPath(argv[0]); err == nil {
+		return argv
+	}
+	ps, err := exec.LookPath("pwsh")
+	if err != nil {
+		if ps, err = exec.LookPath("powershell"); err != nil {
+			return argv
+		}
+	}
+	quoted := make([]string, len(argv))
+	for i, a := range argv {
+		quoted[i] = psQuote(a)
+	}
+	// The same checks, call and exit status as every.ps1
+	script := "if (-not (Get-Command " + quoted[0] + " -ErrorAction SilentlyContinue)) {\n" +
+		"  [Console]::Error.WriteLine(" + psQuote(prog+": "+argv[0]+": command not found") + "); exit 127\n}\n" +
+		"$line = '& ' + " + psQuote(quoted[0]) + "\n" +
+		"foreach ($arg in @(" + strings.Join(quoted[1:], ", ") + ")) {\n" +
+		"  if ($arg -cmatch '\\A-[A-Za-z][\\w-]*\\z') { $line += \" $arg\" } " +
+		"else { $line += \" '\" + ($arg -replace \"(['\\u2018\\u2019\\u201a\\u201b])\", '$1$1') + \"'\" }\n}\n" +
+		"if ((Get-Command " + quoted[0] + " | Select-Object -First 1).CommandType -ne 'Application') { $line += ' | Out-Host' }\n" +
+		"$line += '; $ok = $?'\n" +
+		"$ok = $true\n" +
+		"$global:LASTEXITCODE = 0\n" +
+		"try {\n" +
+		"  . ([scriptblock]::Create($line))\n" +
+		"  if ($LASTEXITCODE) { exit $LASTEXITCODE } elseif (-not $ok) { exit 1 }\n" +
+		"} catch {\n" +
+		"  [Console]::Error.WriteLine(" + psQuote(prog+": ") + " + $_.Exception.Message); exit 1\n}\n" +
+		"exit 0\n"
+	// Encoded, so no quoting of the Windows command line gets in the way
+	units := utf16.Encode([]rune(script))
+	raw := make([]byte, 2*len(units))
+	for i, u := range units {
+		raw[2*i], raw[2*i+1] = byte(u), byte(u>>8)
+	}
+	return []string{ps, "-NoLogo", "-NoProfile", "-OutputFormat", "Text", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw)}
+}
+
+// psQuote quotes s for PowerShell, in single quotes (any of its kinds) doubled
+func psQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for _, r := range s {
+		if strings.ContainsRune("'\u2018\u2019\u201a\u201b", r) {
+			b.WriteRune(r)
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('\'')
+	return b.String()
+}

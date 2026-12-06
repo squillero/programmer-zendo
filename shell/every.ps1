@@ -277,6 +277,11 @@ function ConvertTo-ShellQuoted([string]$s) {
 }
 
 # Quote $s in the $'...' form
+# Quote s for PowerShell, in single quotes (any of its kinds) doubled
+function ConvertTo-PsQuoted([string]$s) {
+    return "'" + ($s -replace "(['\u2018\u2019\u201a\u201b])", '$1$1') + "'"
+}
+
 function ConvertTo-AnsiQuoted([string]$s) {
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append("`$'")
@@ -820,12 +825,19 @@ try {
         [Console]::Error.WriteLine("${PROG}: $($cmd[0]): command not found")
         $status = 127
     } else {
-        $cmd_args = @($cmd | Select-Object -Skip 1)
+        # Arguments like -Name are passed bare, so they bind as parameters; the
+        # output of anything but a program is written at once, or exit would lose
+        # what the formatter still holds
+        $line = '& ' + (ConvertTo-PsQuoted $cmd[0])
+        foreach ($arg in @($cmd | Select-Object -Skip 1)) {
+            if ($arg -cmatch '\A-[A-Za-z][\w-]*\z') { $line += " $arg" } else { $line += ' ' + (ConvertTo-PsQuoted $arg) }
+        }
+        if ((Get-Command $cmd[0] | Select-Object -First 1).CommandType -ne 'Application') { $line += ' | Out-Host' }
+        $line += '; $ok = $?'
+        $ok = $true
         $global:LASTEXITCODE = 0
         try {
-            $exe = $cmd[0]
-            & $exe @cmd_args
-            $ok = $?
+            . ([scriptblock]::Create($line))
             if ($LASTEXITCODE) { $status = $LASTEXITCODE } elseif (-not $ok) { $status = 1 }
         } catch {
             [Console]::Error.WriteLine("${PROG}: $($_.Exception.Message)")

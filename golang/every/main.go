@@ -448,7 +448,7 @@ options:
 	}
 
 	say(fmt.Sprintf("running %s (%s)", cmdText, lastText))
-	status := runCommand(argv)
+	status := runCommand(nativeArgv(argv))
 	if status == 0 {
 		now = time.Now().Unix()
 		updateDB(key, now, &now)

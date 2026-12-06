@@ -50,3 +50,6 @@ func killSelf(sig syscall.Signal) {
 	syscall.Kill(os.Getpid(), sig)
 	time.Sleep(time.Second)
 }
+
+// nativeArgv returns argv as is: there, commands are executables
+func nativeArgv(argv []string) []string { return argv }
