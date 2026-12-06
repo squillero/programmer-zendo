@@ -14,7 +14,7 @@
 #   every day : 'cd ~/src && git pull && make'    (one argument: run by $SHELL)
 #   every day : - <<'EOF'                         (a script on stdin, run by $SHELL)
 # Runs are tracked per command in ${XDG_STATE_HOME:-~/.local/state}/every/last-run.tsv;
-# entries not run in the last year are pruned. The db is updated only when
+# entries not run in the last 2 years are pruned. The db is updated only when
 # the command succeeds. By default only warnings are printed: -v also tells
 # whether the command runs or is skipped, -q silences warnings too. With -a,
 # a due command runs only if the user confirms within a few seconds.
@@ -90,7 +90,8 @@ LOCK_TIMEOUT=2                # seconds to wait for another run to release the d
 # shellcheck disable=SC2016  # awk code: the $ are awk fields
 VALID_ENTRY='NF == 2 && $1 ~ /^[0-9]+$/ && $1 + 0 <= ENVIRON["NOW"] + 0 && $2 != ""'
 CHECK_MAX=10                  # problems shown by check_db
-PRUNE_AGE=$(( 366 * 86400 ))  # one year, leap years included
+PRUNE_YEARS=2                 # entries not run for this long are pruned
+PRUNE_AGE=$(( (PRUNE_YEARS * 365 + (PRUNE_YEARS + 3) / 4) * 86400 ))  # in seconds, leap days included
 ASK_TIMEOUT=5                 # seconds to wait for -a confirmation
 
 quiet=0
@@ -108,11 +109,10 @@ Usage: ${PROG} [-d] [-q|-v] [-a] [-t TAG] INTERVAL : COMMAND [ARGS...]
        ${PROG} [-d] [-q|-v] [-c|-e]
 
 Run COMMAND only if it has not run for INTERVAL; without arguments, list the
-tracked commands. INTERVAL counts calendar periods in local time, e.g. "30s",
-"2 minutes", "1h30m", "daily", "3 weeks", "1y6mo". A single argument with
-shell characters, or "-" for a script on stdin, runs with \$SHELL -c.
-Successful runs are tracked in ${DB},
-for ${PRUNE_AGE} seconds (ie. $(( PRUNE_AGE / 86400 )) days).
+tracked commands. INTERVAL counts calendar periods, eg. "30s", "2 minutes",
+"1h30m", "daily", "3 weeks", "1y6mo". A single argument with shell characters,
+or "-" for a script on stdin, runs with \$SHELL -c. Successful runs are tracked
+in a database for ${PRUNE_AGE} seconds (ie. ${PRUNE_YEARS} years).
 
 Options:
   -q  quiet: errors only
@@ -134,7 +134,7 @@ usage_full() {
     cat <<EOF
 
 INTERVAL is a number of periods on one time scale: seconds, minutes, hours,
-days, weeks, months or years, e.g. "30s", "2 minutes", "24h", "daily",
+days, weeks, months or years, eg. "30s", "2 minutes", "24h", "daily",
 "3 weeks", "month". The command is due when the clock or calendar has moved
 to a new period that many times since the last run (local time; weeks start
 on Monday). So "2 minutes" is not "120 seconds": a run at 10:00:59 makes
@@ -149,7 +149,7 @@ the other units, since their length varies.
 COMMAND and its ARGS run as they are, with no shell: "find . -exec rm {} \;"
 passes ";" to find. A single argument with spaces or shell characters is
 shell code, run by \$SHELL -c (${SHELL:-/bin/sh}), so it can use ;, &&, |,
-redirections and several lines. With "-", the script is read from stdin, e.g.
+redirections and several lines. With "-", the script is read from stdin, eg.
   ${PROG} day : - <<'END'
   cd ~/src
   git pull && make
@@ -157,7 +157,7 @@ redirections and several lines. With "-", the script is read from stdin, e.g.
 
 The db has one line per command: the time of its last successful run (epoch)
 TAB the command. A run that fails leaves it due. Entries not run in the last
-${PRUNE_AGE} seconds (ie. $(( PRUNE_AGE / 86400 )) days) are pruned, so longer intervals
+${PRUNE_AGE} seconds (ie. ${PRUNE_YEARS} years) are pruned, so longer intervals
 can't be honored. The db is locked only while it is being written, never while
 a command runs.
 
@@ -171,7 +171,7 @@ Options in detail:
   -d  neither run the command nor update the db
   -t  track the runs under TAG instead of the command itself, so a command
       can be changed without becoming due, and different commands can share
-      one schedule, e.g. "${PROG} -t backup day : rsync ..."
+      one schedule, eg. "${PROG} -t backup day : rsync ..."
   -c  empty the db, so every command is due on its next run
   -e  edit a copy of the db with \$EDITOR; if the result is valid, it replaces
       the db, otherwise the db is left unchanged and the edits are kept in
@@ -293,7 +293,7 @@ list_db() {
             lines+=("$(fmt_date "$last") ($(fmt_words $(( NOW - last ))) ago): ${cmd}")
         done < <(NOW="$NOW" awk -F'\t' "$VALID_ENTRY" "$DB" | sort -rn)
     fi
-    say_verbose "db: ${DB} (${#lines[@]} entries)"
+    say_verbose "db: ${DB} ($(plural "${#lines[@]}" entry))"
     if (( ${#lines[@]} > 0 )); then
         printf '%s\n' "${lines[@]}"
     elif (( ! quiet )); then
@@ -301,8 +301,34 @@ list_db() {
     fi
 }
 
+# Run "$@" and return its exit status; if it can't be run, print why as the Go
+# version does (not bash's own message, which holds this script's line) and
+# return 127 if it is not found, 126 if it can't be run
+run_command() {
+    if [[ $1 == */* ]]; then
+        if [[ ! -e $1 ]]; then
+            echo "${PROG}: $1: No such file or directory" >&2
+            return 127
+        elif [[ -d $1 || ! -x $1 ]]; then
+            echo "${PROG}: $1: Permission denied" >&2
+            return 126
+        fi
+    elif ! type -P -- "$1" >/dev/null; then
+        echo "${PROG}: $1: command not found" >&2
+        return 127
+    fi
+    "$@"
+}
+
+# "1 day", "2 days", "2 entries"
 plural() {
-    if (( $1 == 1 )); then echo "1 $2"; else echo "$1 $2s"; fi
+    if (( $1 == 1 )); then
+        echo "1 $2"
+    elif [[ $2 == *[!aeiou]y ]]; then
+        echo "$1 ${2%y}ies"
+    else
+        echo "$1 $2s"
+    fi
 }
 
 # Lock the db while it is being written: call unlock_db as soon as it is done
@@ -481,7 +507,7 @@ clear_db() {
     [[ -f $DB ]] && count=$(awk -F'\t' 'NF == 2' "$DB" | wc -l | tr -d ' ')
     say_verbose "db: ${DB}"
     if (( dry_run )); then
-        (( quiet )) || dot_info "would clear $(plural "$count" entry | sed 's/entrys$/entries/') from the database" >&2
+        (( quiet )) || dot_info "would clear $(plural "$count" entry) from the database" >&2
         return
     fi
     if [[ -f $DB ]]; then
@@ -489,7 +515,7 @@ clear_db() {
         rm -f "$DB" || die "cannot remove ${DB}"
         unlock_db
     fi
-    (( quiet )) || dot_info "cleared $(plural "$count" entry | sed 's/entrys$/entries/') from the database" >&2
+    (( quiet )) || dot_info "cleared $(plural "$count" entry) from the database" >&2
 }
 
 # Ask whether to run the command; false on "no", timeout, or no terminal
@@ -570,10 +596,10 @@ case "$KIND" in
     minute) (( COUNT > PRUNE_AGE / 60 )) ;;
     hour)   (( COUNT > PRUNE_AGE / 3600 )) ;;
     day)   (( COUNT > PRUNE_AGE / 86400 )) ;;
-    week)  (( COUNT > 52 )) ;;
-    month) (( COUNT > 12 )) ;;
-    year)  (( COUNT > 1 )) ;;
-esac && { (( quiet )) || dot_warning "interval '${INTERVAL_TEXT}' is longer than a year, but entries are purged after $(( PRUNE_AGE / 86400 )) days: the command may run sooner" >&2; }
+    week)  (( COUNT > PRUNE_AGE / 604800 )) ;;
+    month) (( COUNT > 12 * PRUNE_YEARS )) ;;
+    year)  (( COUNT > PRUNE_YEARS )) ;;
+esac && { (( quiet )) || dot_warning "interval '${INTERVAL_TEXT}' is longer than ${PRUNE_YEARS} years, but entries are purged after $(( PRUNE_AGE / 86400 )) days: the command may run sooner" >&2; }
 
 # A single argument that looks like shell code, or "-" for a script on stdin, is
 # run by $SHELL -c; anything else runs as is, so "find ... -exec rm {} \;" still
@@ -636,7 +662,7 @@ if [[ -f $DB ]]; then
     entries=$(wc -l < "$DB" | tr -d ' ')
 fi
 
-say_verbose "db: ${DB} (${entries} entries)"
+say_verbose "db: ${DB} ($(plural "$entries" entry))"
 if [[ -n $last ]]; then
     last_text="last run $(fmt_duration $(( NOW - last ))) ago"
 else
@@ -690,7 +716,7 @@ if (( ask )) && ! confirm; then
 fi
 
 say "running ${CMD_TEXT} (${last_text})"
-"$@"
+run_command "$@"
 status=$?
 if (( status == 0 )); then
     NOW=$(date +%s)

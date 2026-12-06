@@ -16,7 +16,7 @@
 //
 // It is a port of the Bash script shell/every, and shares its db: runs are
 // tracked per command in ${XDG_STATE_HOME:-~/.local/state}/every/last-run.tsv;
-// entries not run in the last 10 years are pruned. The db is updated only when
+// entries not run in the last 2 years are pruned. The db is updated only when
 // the command succeeds. By default only warnings are printed: -v also tells
 // whether the command runs or is skipped, -q silences warnings too. With -a,
 // a due command runs only if the user confirms within a few seconds.
@@ -47,7 +47,7 @@ import (
 const (
 	lockTimeout = 2                                           // seconds to wait for another run to release the db
 	checkMax    = 10                                          // problems shown by checkDB
-	pruneYears  = 10                                          // entries not run for this long are pruned
+	pruneYears  = 2                                           // entries not run for this long are pruned
 	pruneAge    = (pruneYears*365 + (pruneYears+3)/4) * 86400 // in seconds, leap days included
 	askTimeout  = 5                                           // seconds to wait for -a confirmation
 )
@@ -531,6 +531,9 @@ func runCommand(argv []string) int {
 	case errors.Is(err, fs.ErrNotExist):
 		fmt.Fprintf(os.Stderr, "%s: %s: No such file or directory\n", prog, argv[0])
 		return 127
+	case errors.Is(err, fs.ErrPermission):
+		fmt.Fprintf(os.Stderr, "%s: %s: Permission denied\n", prog, argv[0])
+		return 126
 	default:
 		fmt.Fprintf(os.Stderr, "%s: %s: %v\n", prog, argv[0], errors.Unwrap(err))
 		return 126

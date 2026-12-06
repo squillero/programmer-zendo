@@ -34,7 +34,8 @@ $DB = Join-Path $DB_DIR 'last-run.tsv'
 $LOCK = "$DB.lock"
 $LOCK_TIMEOUT = 2               # seconds to wait for another run to release the db
 $CHECK_MAX = 10                 # problems shown by Get-DbProblems
-$PRUNE_AGE = 366 * 86400        # one year, leap years included
+$PRUNE_YEARS = 2                # entries not run for this long are pruned
+$PRUNE_AGE = [long]($PRUNE_YEARS * 365 + [Math]::Floor(($PRUNE_YEARS + 3) / 4)) * 86400  # in seconds, leap days included
 $ASK_TIMEOUT = 5                # seconds to wait for -a confirmation
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
 
@@ -82,10 +83,9 @@ Usage: ${PROG} [-d] [-q|-v] [-a] [-t TAG] INTERVAL : COMMAND [ARGS...]
        ${PROG} [-d] [-q|-v] [-c|-e]
 
 Run COMMAND only if it has not run for INTERVAL; without arguments, list the
-tracked commands. INTERVAL counts calendar periods in local time, e.g. "30s",
-"2 minutes", "1h30m", "daily", "3 weeks", "1y6mo". Successful runs are
-tracked in ${DB},
-for ${PRUNE_AGE} seconds (ie. $($PRUNE_AGE / 86400) days).
+tracked commands. INTERVAL counts calendar periods, eg. "30s", "2 minutes",
+"1h30m", "daily", "3 weeks", "1y6mo". Successful runs are tracked in a
+database for ${PRUNE_AGE} seconds (ie. ${PRUNE_YEARS} years).
 
 Options:
   -q  quiet: errors only
@@ -106,7 +106,7 @@ function Get-UsageFull {
     (Get-Usage) + "`n" + @"
 
 INTERVAL is a number of periods on one time scale: seconds, minutes, hours,
-days, weeks, months or years, e.g. "30s", "2 minutes", "24h", "daily",
+days, weeks, months or years, eg. "30s", "2 minutes", "24h", "daily",
 "3 weeks", "month". The command is due when the clock or calendar has moved
 to a new period that many times since the last run (local time; weeks start
 on Monday). So "2 minutes" is not "120 seconds": a run at 10:00:59 makes
@@ -124,7 +124,7 @@ in a script and run that.
 
 The db has one line per command: the time of its last successful run (epoch)
 TAB the command. A run that fails leaves it due. Entries not run in the last
-${PRUNE_AGE} seconds (ie. $($PRUNE_AGE / 86400) days) are pruned, so longer intervals
+${PRUNE_AGE} seconds (ie. ${PRUNE_YEARS} years) are pruned, so longer intervals
 can't be honored. The db is locked only while it is being written, never while
 a command runs.
 
@@ -138,7 +138,7 @@ Options in detail:
   -d  neither run the command nor update the db
   -t  track the runs under TAG instead of the command itself, so a command
       can be changed without becoming due, and different commands can share
-      one schedule, e.g. "${PROG} -t backup day : robocopy ..."
+      one schedule, eg. "${PROG} -t backup day : robocopy ..."
   -c  empty the db, so every command is due on its next run
   -e  edit a copy of the db with `$EDITOR; if the result is valid, it replaces
       the db, otherwise the db is left unchanged and the edits are kept in
@@ -248,8 +248,11 @@ function Format-Words([long]$s) {
     return $out
 }
 
+# "1 day", "2 days", "2 entries"
 function plural([long]$n, [string]$word) {
-    if ($n -eq 1) { "1 $word" } else { "$n ${word}s" }
+    if ($n -eq 1) { "1 $word" }
+    elseif ($word -cmatch '[^aeiou]y\z') { "$n $($word.Substring(0, $word.Length - 1))ies" }
+    else { "$n ${word}s" }
 }
 
 #=[ QUOTING ]=================================================================
@@ -490,7 +493,7 @@ function Show-Db {
             $entries += "$(Format-Date $last) ($(Format-Words ($NOW - $last)) ago): $($f[1])"
         }
     }
-    say_verbose "db: $DB ($($entries.Length) entries)"
+    say_verbose "db: $DB ($(plural $entries.Length 'entry'))"
     if ($entries.Length -gt 0) {
         $entries | Write-Output
     } elseif (-not $quiet) {
@@ -584,7 +587,7 @@ function Clear-Db {
     if (Test-Path -LiteralPath $DB -PathType Leaf) {
         $count = @((Read-Lines $DB) | Where-Object { $_ -ne '' -and $_.Split("`t").Length -eq 2 }).Length
     }
-    $what = (plural $count 'entry') -replace 'entrys$', 'entries'
+    $what = plural $count 'entry'
     say_verbose "db: $DB"
     if ($dry_run) {
         if (-not $quiet) { dot_info "would clear $what from the database" }
@@ -727,12 +730,12 @@ try {
         'minute' { $COUNT -gt (idiv $PRUNE_AGE 60) }
         'hour' { $COUNT -gt (idiv $PRUNE_AGE 3600) }
         'day' { $COUNT -gt (idiv $PRUNE_AGE 86400) }
-        'week' { $COUNT -gt 52 }
-        'month' { $COUNT -gt 12 }
-        'year' { $COUNT -gt 1 }
+        'week' { $COUNT -gt (idiv $PRUNE_AGE 604800) }
+        'month' { $COUNT -gt 12 * $PRUNE_YEARS }
+        'year' { $COUNT -gt $PRUNE_YEARS }
     }
     if ($too_long -and -not $quiet) {
-        dot_warning "interval '$INTERVAL_TEXT' is longer than a year, but entries are purged after $(idiv $PRUNE_AGE 86400) days: the command may run sooner"
+        dot_warning "interval '$INTERVAL_TEXT' is longer than $PRUNE_YEARS years, but entries are purged after $(idiv $PRUNE_AGE 86400) days: the command may run sooner"
     }
 
     $NOW = Get-Now
@@ -757,7 +760,7 @@ try {
         $entries = ([IO.File]::ReadAllText($DB, $UTF8).Split("`n").Length - 1)
     }
 
-    say_verbose "db: $DB ($entries entries)"
+    say_verbose "db: $DB ($(plural $entries 'entry'))"
     if ($null -ne $last) {
         $last_text = "last run $(Format-Duration ($NOW - $last)) ago"
     } else {
@@ -810,7 +813,10 @@ try {
 
     say "running $CMD_TEXT ($last_text)"
     $status = 0
-    if (-not (Get-Command $cmd[0] -ErrorAction SilentlyContinue)) {
+    if ($cmd[0] -match '[/\\]' -and -not (Test-Path -LiteralPath $cmd[0])) {
+        [Console]::Error.WriteLine("${PROG}: $($cmd[0]): No such file or directory")
+        $status = 127
+    } elseif (-not (Get-Command $cmd[0] -ErrorAction SilentlyContinue)) {
         [Console]::Error.WriteLine("${PROG}: $($cmd[0]): command not found")
         $status = 127
     } else {
