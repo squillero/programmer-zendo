@@ -26,6 +26,8 @@ var (
 func setupFancy() {
 	// The same colors as the shell version: tput's setaf 203, 220, 26 and 183
 	// with 256 colors, otherwise setaf 1, 3, 4 and 5
+	// Old Windows consoles show escape codes only if asked; a no-op elsewhere
+	termenv.EnableVirtualTerminalProcessing(termenv.NewOutput(os.Stderr))
 	p := termenv.NewOutput(os.Stdout).EnvColorProfile()
 	switch p {
 	case termenv.Ascii:

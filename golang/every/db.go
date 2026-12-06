@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -33,7 +32,12 @@ var (
 func setupPaths() {
 	state := os.Getenv("XDG_STATE_HOME")
 	if state == "" {
-		state = os.Getenv("HOME") + "/.local/state"
+		// $HOME first, as the shell versions; on Windows it may be unset
+		home := os.Getenv("HOME")
+		if home == "" {
+			home, _ = os.UserHomeDir()
+		}
+		state = home + "/.local/state"
 	}
 	dbDir = state + "/every"
 	dbPath = dbDir + "/last-run.tsv"
@@ -123,12 +127,6 @@ func lockDB() {
 	}
 	locked = true
 	os.WriteFile(lockPath+"/pid", []byte(strconv.Itoa(os.Getpid())+"\n"), 0o666)
-}
-
-// isAlive tells whether the process pid exists, like "kill -0"
-func isAlive(pid string) bool {
-	n, err := strconv.Atoi(pid)
-	return err == nil && syscall.Kill(n, 0) == nil
 }
 
 func unlockDB() {
@@ -343,10 +341,7 @@ func editDB() {
 	if editor == "" {
 		die("EDITOR is not set")
 	}
-	tmpDir := os.Getenv("TMPDIR")
-	if tmpDir == "" {
-		tmpDir = "/tmp"
-	}
+	tmpDir := tempDir()
 	dir, err := os.MkdirTemp(tmpDir, "every.")
 	if err != nil {
 		die("cannot create a temporary directory")

@@ -60,30 +60,28 @@ var (
 )
 
 // usage returns the terse help of -h, or with full the help of -H, which adds
-// the details to it
+// the details to it. Without shell code (on Windows, without SHELL), it is
+// the help of every.ps1
 func usage(full bool) string {
 	text := usageTerse
 	if full {
 		text += usageDetails
 	}
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/sh"
+	blocks, shell := usageShell, ""
+	if defaultShell() == nil {
+		blocks = usageNoShell
+	} else {
+		shell = defaultShell()[0]
 	}
-	return strings.NewReplacer("PROG", prog, "ASK_TIMEOUT", fmt.Sprint(askTimeout),
-		"DEFAULT_SHELL", shell, "DB_PATH", dbPath, "PRUNE_SECONDS", fmt.Sprint(pruneAge), "PRUNE_YEARS", fmt.Sprint(pruneYears)).Replace(text)
+	text = strings.NewReplacer(blocks...).Replace(text)
+	return strings.NewReplacer("PROG", prog, "ASK_TIMEOUT", fmt.Sprint(askTimeout), "DEFAULT_SHELL", shell,
+		"DB_PATH", dbPath, "PRUNE_SECONDS", fmt.Sprint(pruneAge), "PRUNE_YEARS", fmt.Sprint(pruneYears)).Replace(text)
 }
 
 const usageTerse = `Usage: PROG [-d] [-q|-v] [-a] [-t TAG] INTERVAL : COMMAND [ARGS...]
-       PROG [-d] [-q|-v] [-a] [-t TAG] INTERVAL : 'SHELL CODE'
-       PROG [-d] [-q|-v] [-a] [-t TAG] INTERVAL : - < SCRIPT
-       PROG [-d] [-q|-v] [-c|-e]
+SHELL_FORMS       PROG [-d] [-q|-v] [-c|-e]
 
-Run COMMAND only if it has not run for INTERVAL; without arguments, list the
-tracked commands. INTERVAL counts calendar periods, eg. "30s", "2 minutes",
-"1h30m", "daily", "3 weeks", "1y6mo". A single argument with shell characters,
-or "-" for a script on stdin, runs with $SHELL -c. Successful runs are tracked
-in a database for PRUNE_SECONDS seconds (ie. PRUNE_YEARS years).
+INTRO
 
 Options:
   -q  quiet: errors only
@@ -112,14 +110,7 @@ A combination is converted to the finest unit in it: "1h30m" is 90 minutes,
 "1w2d" 9 days, "1y6mo" 18 months. Months and years can't be combined with
 the other units, since their length varies.
 
-COMMAND and its ARGS run as they are, with no shell: "find . -exec rm {} \;"
-passes ";" to find. A single argument with spaces or shell characters is
-shell code, run by $SHELL -c (DEFAULT_SHELL), so it can use ;, &&, |,
-redirections and several lines. With "-", the script is read from stdin, eg.
-  PROG day : - <<'END'
-  cd ~/src
-  git pull && make
-  END
+COMMAND_DETAILS
 
 The db has one line per command: the time of its last successful run (epoch)
 TAB the command. A run that fails leaves it due. Entries not run in the last
@@ -137,7 +128,7 @@ Options in detail:
   -d  neither run the command nor update the db
   -t  track the runs under TAG instead of the command itself, so a command
       can be changed without becoming due, and different commands can share
-      one schedule, e.g. "PROG -t backup day : rsync ..."
+      one schedule, eg. "PROG -t backup day : TAG_EXAMPLE ..."
   -c  empty the db, so every command is due on its next run
   -e  edit a copy of the db with $EDITOR; if the result is valid, it replaces
       the db, otherwise the db is left unchanged and the edits are kept in
@@ -146,9 +137,45 @@ Options in detail:
 
 Exit status: the command's when it runs; 1 when it doesn't, because it is not
 due or was not confirmed; 2 on usage errors. With -d: 0 if the command is due,
-1 if not. So "if PROG week : true; then ...; fi" runs once a week, and
-"if PROG -d week : CMD; then ...; fi" tests whether CMD is due.
+IF_EXAMPLE
 `
+
+// The blocks of the help that depend on shell code
+var usageShell = []string{
+	"SHELL_FORMS", `       PROG [-d] [-q|-v] [-a] [-t TAG] INTERVAL : 'SHELL CODE'
+       PROG [-d] [-q|-v] [-a] [-t TAG] INTERVAL : - < SCRIPT
+`,
+	"INTRO", `Run COMMAND only if it has not run for INTERVAL; without arguments, list the
+tracked commands. INTERVAL counts calendar periods, eg. "30s", "2 minutes",
+"1h30m", "daily", "3 weeks", "1y6mo". A single argument with shell characters,
+or "-" for a script on stdin, runs with $SHELL -c. Successful runs are tracked
+in a database for PRUNE_SECONDS seconds (ie. PRUNE_YEARS years).`,
+	"COMMAND_DETAILS", `COMMAND and its ARGS run as they are, with no shell: "find . -exec rm {} \;"
+passes ";" to find. A single argument with spaces or shell characters is
+shell code, run by $SHELL -c (DEFAULT_SHELL), so it can use ;, &&, |,
+redirections and several lines. With "-", the script is read from stdin, eg.
+  PROG day : - <<'END'
+  cd ~/src
+  git pull && make
+  END`,
+	"TAG_EXAMPLE", "rsync",
+	"IF_EXAMPLE", `1 if not. So "if PROG week : true; then ...; fi" runs once a week, and
+"if PROG -d week : CMD; then ...; fi" tests whether CMD is due.`,
+}
+
+var usageNoShell = []string{
+	"SHELL_FORMS", "",
+	"INTRO", `Run COMMAND only if it has not run for INTERVAL; without arguments, list the
+tracked commands. INTERVAL counts calendar periods, eg. "30s", "2 minutes",
+"1h30m", "daily", "3 weeks", "1y6mo". Successful runs are tracked in a
+database for PRUNE_SECONDS seconds (ie. PRUNE_YEARS years).`,
+	"COMMAND_DETAILS", `COMMAND and its ARGS run as they are, with no shell: "find . -exec rm {} ;"
+passes ";" to find. There is no shell code: to run several commands, put them
+in a script and run that.`,
+	"TAG_EXAMPLE", "robocopy",
+	"IF_EXAMPLE", `1 if not. So "PROG week : cmd /c exit; if ($LASTEXITCODE -eq 0) { ... }"
+runs once a week, and "PROG -d week : CMD" tests whether CMD is due.`,
+}
 
 func say(msg string) {
 	if verbose {
@@ -296,9 +323,10 @@ options:
 
 	// A single argument that looks like shell code, or "-" for a script on stdin, is
 	// run by $SHELL -c; anything else runs as is, so "find ... -exec rm {} \;" still
-	// passes ";" to find. Stdin is read now, so it's consumed even if the run is skipped
+	// passes ";" to find. Stdin is read now, so it's consumed even if the run is skipped.
+	// Without a shell (on Windows, without SHELL) there is no shell code, as in every.ps1
 	script := ""
-	if len(args) == 1 {
+	if len(args) == 1 && defaultShell() != nil {
 		if args[0] == "-" {
 			data, err := io.ReadAll(os.Stdin)
 			if err != nil {
@@ -337,11 +365,7 @@ options:
 		if nLines > 1 {
 			cmdText = fmt.Sprintf("%s … (%d lines)", first, nLines)
 		}
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/sh"
-		}
-		argv = []string{shell, "-c", script}
+		argv = append(defaultShell(), script)
 	} else {
 		quoted := make([]string, len(args))
 		for i, a := range args {
@@ -437,7 +461,7 @@ options:
 // confirm asks whether to run the command; false on "no", timeout, or no terminal
 func confirm(cmdText, lastText string) bool {
 	fmt.Fprintf(os.Stderr, "%s (%s)? [y/N] ", cmdText, lastText)
-	tty, err := os.Open("/dev/tty")
+	tty, err := os.Open(ttyPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr)
 		return false
@@ -496,9 +520,7 @@ func runCommand(argv []string) int {
 		case sig := <-interrupts:
 			if sig == ws.Signal() {
 				cleanup()
-				signal.Reset(sig)
-				syscall.Kill(os.Getpid(), ws.Signal())
-				time.Sleep(time.Second)
+				killSelf(ws.Signal())
 			}
 		default:
 		}

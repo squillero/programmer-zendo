@@ -13,6 +13,8 @@ every -H                        # the full help
 
 A Go port of the Bash script [`shell/every`](../../shell/every), with the same options, messages and exit status. The two share the same db, `${XDG_STATE_HOME:-~/.local/state}/every/last-run.tsv`, and the same lock, so they can be used side by side. Commands are keyed in the db by their quoted text as `printf %q` of `/bin/bash` 3.2 (macOS) writes it.
 
+It also builds on Windows. There, shell code runs with `$SHELL -c` if `SHELL` is set (as in Git Bash or MSYS2), as the Bash version does; otherwise there is no shell code, as in [`shell/every.ps1`](../../shell/every.ps1), which shares the same db, and `-a` reads the answer from the console. The OS-dependent parts are in `babel_windows.go` and `babel_other.go`.
+
 ```sh
 go install github.com/squillero/programmer-zendo/golang/every@latest
 go test .
