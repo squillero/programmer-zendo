@@ -328,18 +328,18 @@ export PATH
 if [[ -d /opt ]]; then
     prepend_to_path "/opt/bin"
     prepend_to_path "/opt/sbin"
-    MANPATH="${MANPATH}:${HOME}/opt/man"
+    MANPATH="${MANPATH-}:/opt/man"
 fi
 [[ -d "${HOME}/bin" ]] && prepend_to_path "${HOME}/bin"
 [[ -d "${HOME}/etc" ]] && prepend_to_path "${HOME}/etc"
 if [[ -d "${HOME}/.local" ]]; then
     PATH="${PATH}:${HOME}/.local/bin"
-    MANPATH="${MANPATH}:${HOME}/.local/share/man"
+    MANPATH="${MANPATH-}:${HOME}/.local/share/man"
 fi
 if [[ -d "${HOME}/opt" ]]; then
     append_to_path "${HOME}/opt/bin"
     append_to_path "${HOME}/opt/sbin"
-    MANPATH="${MANPATH}:${HOME}/opt/man"
+    MANPATH="${MANPATH-}:${HOME}/opt/man"
 fi
 
 #-[ RUST ]--------------------------------------------------------------------
