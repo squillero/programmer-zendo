@@ -1,7 +1,7 @@
 // Advent of Code 2026 | https://adventofcode.com/2026/day/1
 // Author: Giovanni Squillero <giovanni.squillero@polito.it>
 // Copyright © 2026 Giovanni Squillero / Politecnico di Torino
-// Free under certain conditions — see the license for details.
+// Free under certain conditions; see LICENSE for details.
 
 package main
 

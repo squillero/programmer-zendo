@@ -5,11 +5,11 @@
 # Author: Giovanni Squillero <giovanni.squillero@polito.it>
 # Copyright © 2023 Giovanni Squillero / Politecnico di Torino
 # https://github.com/squillero/programmer-zendo
-# Free under certain conditions — see the license for details.
+# Free under certain conditions; see LICENSE for details.
 __version__ = "1.0.3"
 __author__ = "Giovanni Squillero"
 __copyright__ = "Copyright 2023 Giovanni Squillero / Politecnico di Torino"
-__license__ = "Free under certain conditions — see the LICENSE for details."
+__license__ = "Free under certain conditions; see LICENSE for details."
 __homepage__ = "https://github.com/squillero/programmer-zendo"
 
 __maintainer__ = "Giovanni Squillero"

@@ -2,7 +2,7 @@
 # Author: Giovanni Squillero <giovanni.squillero@polito.it>
 # Copyright © 2026 Giovanni Squillero / Politecnico di Torino
 # https://github.com/squillero/programmer-zendo
-# Free under certain conditions — see the license for details.
+# Free under certain conditions; see LICENSE for details.
 
 # The shared library, sourced by every shell and script. Executed instead (as
 # zen, through the symlink ~/bin/zen, see the end of the file), it runs one of

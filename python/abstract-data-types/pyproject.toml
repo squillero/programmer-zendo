@@ -1,7 +1,7 @@
 # Author: Giovanni Squillero <giovanni.squillero@polito.it>
 # Copyright © 2026 Giovanni Squillero / Politecnico di Torino
 # https://github.com/squillero/programmer-zendo
-# Free under certain conditions — see the license for details.
+# Free under certain conditions; see LICENSE for details.
 
 [project]
     name = "abstract-data-types"
@@ -12,4 +12,4 @@
     authors = [
         { name = "Giovanni Squillero", email = "giovanni.squillero@polito.it" },
     ]
-    license = "Free under certain conditions — see the license for details."
+    license = "Free under certain conditions; see LICENSE for details."

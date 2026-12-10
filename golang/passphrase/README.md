@@ -34,4 +34,4 @@ go test .
 
 Copyright © 2026 by [Giovanni Squillero](https://squillero.github.io/) / Politecnico di Torino  
 [https://github.com/squillero/programmer-zendo](https://github.com/squillero/programmer-zendo)  
-Free under certain conditions — see the license for details.  
+Free under certain conditions; see [LICENSE](../../LICENSE) for details.  

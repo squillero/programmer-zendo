@@ -1,7 +1,7 @@
 // Advent of Code 2025 | https://adventofcode.com/2025/day/3
 // Author: Giovanni Squillero <giovanni.squillero@polito.it>
 // Copyright © 2025 Giovanni Squillero / Politecnico di Torino
-// Free under certain conditions — see the license for details.
+// Free under certain conditions; see LICENSE for details.
 
 package main
 
