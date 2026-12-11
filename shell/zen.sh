@@ -182,23 +182,23 @@ _debug_exit() {
     [[ -n "${VERBOSE+set}" ]] && print_h1 "EXITING $*" 
 }
 
-# The trace of zen.sh being loaded, printed with VERBOSE set
+# The trace of zen.sh being loaded by $1, printed with VERBOSE set. $1 is the
+# caller's $0: inside a function zsh sets $0 to the function's name
 _zen_trace() {
-    dot_debug "Now $0 is enlightened (running $SHELL)"
-    _debug_exit "$0"
+    dot_debug "Now $1 is enlightened (running $SHELL)"
+    _debug_exit "$1"
 }
 
-# For the -v of a script: export VERBOSE, so the scripts it calls see it, and
-# print the trace that zen.sh, already loaded, would have printed with it, so
-# that -v works as VERBOSE=1 in the environment. Nothing more if VERBOSE was
-# already set (the trace is already out)
+# For the -v of a script: export VERBOSE, so the scripts it calls see it. The
+# trace that zen.sh, already loaded, would have printed with VERBOSE set is not
+# printed
 set_verbose() {
     if [[ -n "${VERBOSE+set}" ]]; then
         export VERBOSE
         return 0
     fi
     export VERBOSE=1
-    _zen_trace
+    #_zen_trace "$0"
 }
 
 # Check if a command is available
@@ -361,7 +361,7 @@ fi
 
 #=============================================================================
 
-_zen_trace
+_zen_trace "$0"
 
 #=[ COMMAND ]=================================================================
 # Executed, run a function of zen.sh, one of FUNCTIONS below, as a command, so
