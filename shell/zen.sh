@@ -184,7 +184,7 @@ _debug_exit() {
 
 # The trace of zen.sh being loaded, printed with VERBOSE set
 _zen_trace() {
-    dot_debug "Now shell is enlightened $0 (on $SHELL)"
+    dot_debug "Now $0 is enlightened (running $SHELL)"
     _debug_exit "$0"
 }
 
