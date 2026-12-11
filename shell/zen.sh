@@ -29,17 +29,11 @@ _setup_fancy() {
 
     # The symbols of the dot_* printers, colors or not: a plain * on legacy
     # terminals, which lack the glyphs (the Linux text console, DEC VT*, dumb,
-    # the old FreeBSD console cons25, Sun and ANSI.SYS); a ladybug for debug
-    # on the terminals known to draw emoji (it takes two columns and keeps its
-    # own colors). LC_TERMINAL is set by iTerm2 and forwarded by ssh, so the
-    # ladybug shows on remote hosts too
-    DOT_ERROR='✖' DOT_WARNING='▲' DOT_SUCCESS='✔' DOT_INFO='•' DOT_NOTE='◆' DOT_DEBUG='Ж'
-    case "${TERM:-}:${TERM_PROGRAM:-}:${LC_TERMINAL:-}:${WT_SESSION:+wt}" in
+    # the old FreeBSD console cons25, Sun and ANSI.SYS)
+    DOT_ERROR='✖' DOT_WARNING='▲' DOT_SUCCESS='✔' DOT_INFO='•' DOT_NOTE='◆' DOT_DEBUG='›'
+    case "${TERM:-}:${TERM_PROGRAM:-}:${LC_TERMINAL:-}" in
         linux:*|vt*|dumb:*|cons25*|sun*|ansi*)
             DOT_ERROR='*' DOT_WARNING='*' DOT_SUCCESS='*' DOT_INFO='*' DOT_NOTE='*' DOT_DEBUG='*'
-            ;;
-        *iTerm*|*Apple_Terminal*|*vscode*|*WezTerm*|*ghostty*|*kitty*|*:wt)
-            DOT_DEBUG='🐞'
             ;;
     esac
 
@@ -70,7 +64,7 @@ _setup_fancy() {
         SUCCESS        2   46
         INFO           4   26
         NOTE           5  183
-        DEBUG          -  245
+        DEBUG          -  240
     '
     local tput on=false name basic rich code value
 
@@ -167,7 +161,8 @@ dot_note() {
 dot_debug() {
     local msg="$*"
     [[ -n "${VERBOSE+set}" ]] || return 0
-    echo "${FANCY_DEBUG}${DOT_DEBUG}${FANCY_NORMAL} ${msg:-Mu}"
+    # The whole line in gray, not just the symbol
+    echo "${FANCY_DEBUG}${DOT_DEBUG} ${msg:-Mu}${FANCY_NORMAL}"
 }
 
 # headers
@@ -411,8 +406,9 @@ EOF
 }
 
 # Add a symlink FUNCTION -> zen_source in zen_dir for each of FUNCTIONS.
-# zen must be a symlink. A file that is already there is left alone: fine if it
-# is zen.sh itself, a warning otherwise
+# zen must be a symlink. Only a missing link is added: a file that is already
+# there is left alone, with a debug message if it is zen.sh itself, a warning
+# otherwise
 install() {
     local f link target errors=0
     if [[ $PROG != zen || ! -L $0 ]]; then
@@ -424,7 +420,7 @@ install() {
         link="${zen_dir}/${f}"
         if [[ -L $link || -e $link ]]; then
             if [[ $link -ef $target ]]; then
-                dot_note "$(cook_path "$link") is already linked"
+                dot_debug "$(cook_path "$link") is already linked"
             else
                 dot_warning "$(cook_path "$link") exists and is not zen.sh: left alone" >&2
                 (( errors++ ))
