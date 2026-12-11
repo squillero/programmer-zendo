@@ -19,7 +19,6 @@ if [[ -n ${_ZEN_ENLIGHTENED-} ]] && (( ! _zen_executed )); then
     unset _zen_executed
     return 0
 fi
-_ZEN_ENLIGHTENED=1
 
 #=[ FUNCTIONS ]===============================================================
 
@@ -182,13 +181,6 @@ _debug_exit() {
     [[ -n "${VERBOSE+set}" ]] && print_h1 "EXITING $*" 
 }
 
-# The trace of zen.sh being loaded by $1, printed with VERBOSE set. $1 is the
-# caller's $0: inside a function zsh sets $0 to the function's name
-_zen_trace() {
-    dot_debug "Now $1 is enlightened (running $SHELL)"
-    _debug_exit "$1"
-}
-
 # For the -v of a script: export VERBOSE, so the scripts it calls see it. The
 # trace that zen.sh, already loaded, would have printed with VERBOSE set is not
 # printed
@@ -198,7 +190,6 @@ set_verbose() {
         return 0
     fi
     export VERBOSE=1
-    #_zen_trace "$0"
 }
 
 # Check if a command is available
@@ -359,9 +350,10 @@ fi
 #-[ RUST ]--------------------------------------------------------------------
 [[ -f "${HOME}/.cargo/env" ]] && source "${HOME}/.cargo/env"
 
-#=============================================================================
+_ZEN_ENLIGHTENED=1
+dot_debug "Now $0 is enlightened (running $SHELL)"
 
-_zen_trace "$0"
+#=============================================================================
 
 #=[ COMMAND ]=================================================================
 # Executed, run a function of zen.sh, one of FUNCTIONS below, as a command, so
