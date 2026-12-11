@@ -182,6 +182,25 @@ _debug_exit() {
     [[ -n "${VERBOSE+set}" ]] && print_h1 "EXITING $*" 
 }
 
+# The trace of zen.sh being loaded, printed with VERBOSE set
+_zen_trace() {
+    dot_debug "Now shell is enlightened $0 (on $SHELL)"
+    _debug_exit "$0"
+}
+
+# For the -v of a script: export VERBOSE, so the scripts it calls see it, and
+# print the trace that zen.sh, already loaded, would have printed with it, so
+# that -v works as VERBOSE=1 in the environment. Nothing more if VERBOSE was
+# already set (the trace is already out)
+set_verbose() {
+    if [[ -n "${VERBOSE+set}" ]]; then
+        export VERBOSE
+        return 0
+    fi
+    export VERBOSE=1
+    _zen_trace
+}
+
 # Check if a command is available
 is_available() {
     command -v "$1" >/dev/null 2>&1
@@ -342,8 +361,7 @@ fi
 
 #=============================================================================
 
-dot_debug "Now shell is enlightened $0 (on $SHELL)"
-_debug_exit "$0"
+_zen_trace
 
 #=[ COMMAND ]=================================================================
 # Executed, run a function of zen.sh, one of FUNCTIONS below, as a command, so
