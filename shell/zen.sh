@@ -64,7 +64,7 @@ _setup_fancy() {
         SUCCESS        2   46
         INFO           4   26
         NOTE           5  183
-        DEBUG          -  240
+        DEBUG          -  242
     '
     local tput on=false name basic rich code value
 
