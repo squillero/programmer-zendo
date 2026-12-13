@@ -35,7 +35,7 @@
 
 - Annotate all functions. Use the documentation at [https://typing.python.org/](https://typing.python.org/) as reference, also check the documentation of the module [`typing`](https://docs.python.org/3/library/typing.html#module-typing). Consider using [ty](https://docs.astral.sh/ty/) for type checking.
 
-- Format source code either using [Ruff](https://docs.astral.sh/ruff/formatter/) or [Black](https://black.readthedocs.io/en/stable/), try not to mix them in the same project.
+- Format source code using [Ruff](https://docs.astral.sh/ruff/formatter/).
   * Set a line length up to 120.
   * Preserve `"` and `'` (see above).
 * Use [pyproject.toml](./conf/pyproject.toml) to define options.
