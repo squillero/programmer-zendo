@@ -29,7 +29,7 @@
 
 - Use `assert` to check the internal consistency and verify the correct usage of methods, not to check for the occurrence of unexpected events. That is, the optimized bytecode should not waste time verifying the correct invocation of methods or running sanity checks.
 
-- In warning and error messages, first describe the problem (`"TypeError: invalid type %s for %s"`); then, if applicable, add a a colon and show the correct alternative (`": expected subclass of %s"`); finally, when possible, add an em dash and give a hint for solving the issue (`"— did you instantiate the object adding extra '()'?"`).
+- In warning and error messages, first describe the problem (`"TypeError: invalid type %s for %s"`); then, if applicable, add a colon and show the correct alternative (`": expected subclass of %s"`); finally, when possible, add an em dash and give a hint for solving the issue (`"— did you instantiate the object adding extra '()'?"`).
 
 - Complex compound statements (i.e., multiple statements on the same line) should be avoided.
 
@@ -38,7 +38,7 @@
 - Format source code using [Ruff](https://docs.astral.sh/ruff/formatter/).
   * Set a line length up to 120.
   * Preserve `"` and `'` (see above).
-* Use [pyproject.toml](./conf/pyproject.toml) to define options.
+  * Use `pyproject.toml` to define options.
 
 - Follow [PEP-440](https://www.python.org/dev/peps/pep-0440/) for version identification.
 
@@ -52,7 +52,7 @@
 
 - Do not override `__repr__`.
 
-- Take advantage of the `abc` infrastructure when defining abstract classes (i.e., inherit from the helper class `ABC`; use the decorators `@abstractmethod` and `@abstractclassmethod`).
+- Take advantage of the `abc` infrastructure when defining abstract classes (i.e., inherit from the helper class `ABC`; use the decorator `@abstractmethod`, stacking `@classmethod` over it for abstract class methods).
 
 - Remember to override `__getstate__` and `__setstate__` if you define `__slots__`; write these functions in the very beginning of the class, before `__init__`. Define `__slots__` only if you are really confident about it.
 
